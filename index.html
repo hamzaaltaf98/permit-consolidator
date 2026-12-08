@@ -1,0 +1,2769 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Permit Details Consolidator — Project 1005312</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <!-- ==================== MISSING SUBCONTRACTOR CONFIRMATION MODAL ==================== -->
+  <div id="missingSubsModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold">Missing Subcontractor File(s)</h2>
+            <p id="missingSubsActorLine" class="text-[11px] text-slate-500 dark:text-slate-400">Uploaded by Admin</p>
+          </div>
+        </div>
+        <button id="btnCloseMissingSubsModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-xs">
+        <p class="text-slate-700 dark:text-slate-300">The following subcontractor Excel file(s) have <strong>not been uploaded</strong> for <strong id="missingSubsDateLabel"></strong>:</p>
+        <ul id="missingSubsList" class="space-y-1.5 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3 font-semibold text-amber-900 dark:text-amber-200 list-disc pl-6"></ul>
+        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+          If you confirm to proceed, their details will be <strong>carried forward from the previous day's Master sheet</strong> in the same sequence, and <strong>only expired permits</strong> (End Date before the current working date) will be automatically removed.
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button id="btnCancelMissingSubs" type="button" class="flex-1 px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            Cancel &amp; Upload
+          </button>
+          <button id="btnConfirmMissingSubs" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white">
+            <i data-lucide="check" class="w-3.5 h-3.5"></i> Confirm &amp; Proceed
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MANAGE SUBCONTRACTORS MODAL ==================== -->
+  <div id="manageSubsModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-2xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold">Manage Subcontractors</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Add, edit, reorder, or remove subcontractors as project scope changes.</p>
+        </div>
+        <button id="btnCloseManageSubs" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scroll space-y-4">
+        <div id="manageSubsList" class="space-y-2"></div>
+
+        <form id="addSubSlotForm" class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
+          <h3 class="text-xs font-bold text-slate-700 dark:text-slate-200">Add New Subcontractor Slot</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="newSubLabel" type="text" required placeholder="Slot Label (e.g. L&amp;T Civil)" class="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900" />
+            <input id="newSubMasterName" type="text" required placeholder="Master Name (e.g. L&amp;T)" class="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 uppercase" />
+            <input id="newSubKeyword" type="text" required placeholder="Filename Keyword (e.g. L&amp;T)" class="px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 uppercase" />
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <button id="btnResetDefaultSubs" type="button" class="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline">
+              Reset to Default 6 Slots
+            </button>
+            <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Subcontractor
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#2563eb',
+              600: '#1d4ed8',
+              700: '#1e40af',
+              900: '#1e3a8a'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .drop-active { border-color: #2563eb !important; background-color: rgba(37, 99, 235, 0.08) !important; }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">Permit Details Consolidator</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate">Project 1005312 • Daily Master &amp; 30-Day Archive</p>
+        </div>
+      </div>
+
+      <!-- Primary Nav Tabs -->
+      <nav class="hidden md:flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+        <button id="navWorkspace" type="button" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-sm">
+          Consolidate
+        </button>
+        <button id="navHistory" type="button" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
+          30-Day History
+          <span id="historyCountBadge" class="px-1.5 py-0.5 text-[10px] rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">0</span>
+        </button>
+        <button id="navAccess" type="button" class="nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5">
+          Accounts &amp; Drive
+          <span id="pendingBadge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500 text-white">0</span>
+        </button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnSyncNow" type="button" title="Sync with Google Drive" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="syncLabel" class="hidden sm:inline">Local Mode</span>
+        </button>
+
+        <button id="btnOpenAccountModal" type="button" class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+          <span id="activeUserAvatar" class="w-6 h-6 rounded-full bg-brand-600 text-white text-[11px] font-bold flex items-center justify-center">H</span>
+          <span id="activeUserLabel" class="hidden sm:inline max-w-[120px] truncate">Sign In</span>
+        </button>
+
+        <button id="btnOpenSetup" type="button" title="Backend & GitHub Pages Setup" class="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+
+        <button id="btnThemeToggle" type="button" title="Toggle Theme" class="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <i data-lucide="moon" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav Strip -->
+    <div class="md:hidden border-t border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center justify-around gap-1 bg-white dark:bg-slate-900">
+      <button id="mobNavWorkspace" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-600 dark:text-brand-100">Consolidate</button>
+      <button id="mobNavHistory" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300">History (30d)</button>
+      <button id="mobNavAccess" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300">Accounts</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- ==================== VIEW 1: CONSOLIDATE WORKSPACE ==================== -->
+    <section id="viewWorkspace" class="space-y-6">
+      <!-- Top Control Card: Date + Master File -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Step 1: Target Date & Master Workbook -->
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                <h2 class="text-sm font-bold">Date &amp; Master Workbook</h2>
+              </div>
+              <button id="btnLoadLastMaster" type="button" class="text-xs font-medium text-brand-600 dark:text-blue-400 hover:underline hidden">
+                Use Latest from History
+              </button>
+            </div>
+
+            <div>
+              <label for="targetDateInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Current Working Date (New Sheet Name)</label>
+              <div class="flex items-center gap-2">
+                <input id="targetDateInput" type="date" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                <span id="formattedDateChip" class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-blue-300 border border-brand-200 dark:border-brand-800">08-12-2026</span>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Master Workbook (.xlsx)</label>
+              <div id="masterDropZone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center cursor-pointer hover:border-brand-500 transition-colors bg-slate-50/70 dark:bg-slate-800/40">
+                <input id="masterFileInput" type="file" accept=".xlsx" class="hidden" />
+                <div id="masterEmptyState" class="space-y-1">
+                  <i data-lucide="upload-cloud" class="w-7 h-7 mx-auto text-slate-400"></i>
+                  <p class="text-xs font-semibold text-slate-700 dark:text-slate-200">Click or drop previous Master Excel</p>
+                  <p class="text-[11px] text-slate-500">e.g. Permit Details 07-12-2026.xlsx</p>
+                </div>
+                <div id="masterLoadedState" class="hidden flex items-center justify-between gap-2 text-left">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                      <i data-lucide="file-check-2" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                      <p id="masterFileName" class="text-xs font-bold truncate"></p>
+                      <p id="masterFileMeta" class="text-[11px] text-slate-500 dark:text-slate-400 truncate"></p>
+                    </div>
+                  </div>
+                  <button id="btnClearMaster" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500 shrink-0"></i>
+            <span>Previous sheets stay 100% untouched. Formatting &amp; CF copied automatically.</span>
+          </div>
+        </div>
+
+        <!-- Step 2: Subcontractor Files -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col justify-between gap-4">
+          <div class="space-y-4">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                <h2 class="text-sm font-bold">Subcontractor Excel Files</h2>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button id="btnManageSubs" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                  Edit Subcontractors
+                </button>
+                <button id="btnAddSubFiles" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-blue-300 hover:bg-brand-100 dark:hover:bg-brand-900/60 transition-colors">
+                  <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+                  Upload Multiple Files
+                </button>
+                <button id="btnClearSubs" type="button" class="text-xs font-medium text-slate-500 hover:text-red-600 px-2 py-1.5 rounded-lg">
+                  Clear All
+                </button>
+              </div>
+            </div>
+
+            <input id="multiSubInput" type="file" accept=".xlsx" multiple class="hidden" />
+
+            <!-- Drop Zone & 6 Auto-Matched Slots -->
+            <div id="subDropZone" class="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl p-3 bg-slate-50/60 dark:bg-slate-800/30 transition-colors">
+              <div id="subSlotsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 text-center mt-2.5">
+                Drag &amp; drop subcontractor <code class="px-1 rounded bg-slate-200/70 dark:bg-slate-700">.xlsx</code> files here — auto-detected in sequence: <strong id="subSequenceHint">APS → INCOL Tank → INCOL MEI → TCC → CCECC → CCECC (M)</strong> (Brownfield auto-placed at bottom).
+              </p>
+            </div>
+          </div>
+
+          <!-- Generate Action Bar -->
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-2">
+              <span id="subReadyCount" class="font-bold text-slate-900 dark:text-white">0 / 6</span>
+              <span>subcontractor files loaded</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnGenerateMaster" type="button" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>Merge &amp; Generate Master</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result Banner & Download Card (Hidden until generated) -->
+      <div id="resultSection" class="hidden space-y-5">
+        <div class="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div class="flex items-start gap-3.5">
+            <div class="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+            </div>
+            <div>
+              <h3 id="resultTitle" class="text-sm sm:text-base font-bold text-emerald-950 dark:text-emerald-100">Permit Details Ready</h3>
+              <p id="resultSubtitle" class="text-xs text-emerald-800 dark:text-emerald-300 mt-0.5"></p>
+              <div id="resultStatsPills" class="flex flex-wrap gap-2 mt-2"></div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <button id="btnDownloadMaster" type="button" class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Download Updated Master</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Warnings Panel -->
+        <div id="warningsCard" class="hidden bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-2xl p-5">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2">
+              <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 dark:text-amber-400"></i>
+              <h3 class="text-sm font-bold text-amber-950 dark:text-amber-100">Warnings for Manual Review</h3>
+              <span id="warningsCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100">0</span>
+            </div>
+            <button id="btnCopyWarnings" type="button" class="text-xs font-semibold text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Warnings
+            </button>
+          </div>
+          <ul id="warningsList" class="space-y-1.5 text-xs text-amber-900 dark:text-amber-200 list-disc pl-5"></ul>
+        </div>
+
+        <!-- Interactive Merged Table Preview -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <i data-lucide="table" class="w-4 h-4 text-brand-600"></i>
+              <h3 class="text-sm font-bold">Merged Sheet Preview</h3>
+              <span id="previewCountLabel" class="text-xs text-slate-500"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="previewSearch" type="text" placeholder="Search permit, name, location..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 w-full sm:w-56" />
+              <select id="previewSubFilter" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                <option value="ALL">All Subcontractors</option>
+                <option value="APS">APS</option>
+                <option value="INCOL">INCOL</option>
+                <option value="TCC">TCC</option>
+                <option value="CCECC">CCECC</option>
+                <option value="CCECC (M)">CCECC (M)</option>
+              </select>
+              <select id="previewAreaFilter" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                <option value="ALL">Green &amp; Brown</option>
+                <option value="GREEN">GREEN</option>
+                <option value="BROWN">BROWN</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto custom-scroll max-h-[460px]">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-100 dark:bg-slate-800 sticky top-0 z-10 text-[11px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                <tr>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">S.NO</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Subcontractor</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Permit No.</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Type</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Area</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Workers</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Status</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Start</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">End</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Wison HSEO</th>
+                  <th class="px-3 py-2.5 border-b border-slate-200 dark:border-slate-700">Location</th>
+                </tr>
+              </thead>
+              <tbody id="previewTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: 30-DAY HISTORY ARCHIVE ==================== -->
+    <section id="viewHistory" class="hidden space-y-5">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold">30-Day File History Archive</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Download any previous day's consolidated Master workbook or individual Subcontractor files. Records older than 30 days are automatically pruned.</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <input id="historySearch" type="text" placeholder="Filter by date (e.g. 08-12-2026)..." class="px-3 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 w-48" />
+          <button id="btnPruneHistory" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div id="historyEmptyState" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center space-y-2">
+        <i data-lucide="archive" class="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600"></i>
+        <h3 class="text-sm font-bold">No archived runs yet</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">Once you merge and generate a daily Master workbook in the Consolidate tab, both the Master file and all Subcontractor files will be archived here for 30 days.</p>
+      </div>
+
+      <div id="historyList" class="grid grid-cols-1 gap-4"></div>
+    </section>
+
+    <!-- ==================== VIEW 3: ACCOUNTS, APPROVALS & DRIVE SYNC ==================== -->
+    <section id="viewAccess" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Approved Accounts & Colleague Requests -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h2 class="text-base font-bold">Authorized Google Accounts</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Starts with your Admin account. Colleagues must request access and be approved by you once.</p>
+            </div>
+            <button id="btnOpenAddAccountFromTab" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Add Colleague Account
+            </button>
+          </div>
+
+          <!-- Approved List -->
+          <div class="space-y-2">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Approved Accounts</h3>
+            <div id="approvedAccountsList" class="space-y-2"></div>
+          </div>
+
+          <!-- Pending Approval Requests -->
+          <div class="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Pending Email Approval Requests</h3>
+            <div id="pendingRequestsList" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Google Drive Auto-Sync Status & Invite Link -->
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+          <div>
+            <h2 class="text-base font-bold">Google Drive Sync Connection</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Connect your brand-new Google Apps Script Web App URL to sync files and email approvals between your account and your approved colleague.</p>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <label for="adminEmailInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Admin Google Email (Receives Approval Emails)</label>
+              <input id="adminEmailInput" type="email" placeholder="hamzaaltaf98@gmail.com" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            </div>
+
+            <div>
+              <label for="syncUrlInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">New Google Apps Script Sync URL</label>
+              <input id="syncUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <button id="btnSaveSyncConfig" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white">
+                <i data-lucide="link" class="w-3.5 h-3.5"></i> Save &amp; Test Sync
+              </button>
+              <button id="btnCopyInviteLink" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Copy Colleague Link
+              </button>
+            </div>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold">Need your new Apps Script?</span>
+              <button id="btnOpenSetupFromSync" type="button" class="text-xs font-semibold text-brand-600 dark:text-blue-400 hover:underline">Open Setup Guide</button>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              This app is 100% independent of your Family Budget repo. Click <strong>Open Setup Guide</strong> to copy your brand-new <code class="px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700">Code.gs</code> backend and deploy it to your own Google Drive &amp; GitHub Pages.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== ACCOUNT SIGN-IN & ADD ACCOUNT POPUP MODAL ==================== -->
+  <div id="accountModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center">
+            <i data-lucide="shield" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold">Google Drive Account Access</h2>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Project 1005312 Work Workspace</p>
+          </div>
+        </div>
+        <button id="btnCloseAccountModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Mode A: Select Saved Google Account -->
+      <div id="accountSelectView" class="p-5 space-y-4">
+        <p class="text-xs text-slate-600 dark:text-slate-400">Choose an approved Google account to open the workspace and sync with Google Drive:</p>
+        <div id="modalAccountsList" class="space-y-2"></div>
+
+        <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+          <button id="btnShowAddAccountForm" type="button" class="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 hover:text-brand-600 dark:hover:text-blue-400 transition-colors">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>Add Account (Colleague Access)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode B: Add Colleague Account (Email Approval Gate) -->
+      <div id="addAccountView" class="hidden p-5 space-y-4">
+        <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+          <i data-lucide="mail-check" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+          <span>An <strong>approval request email</strong> will be sent to <strong id="adminEmailDisplay"></strong>. Once approved, this Google account is saved permanently and can sign in anytime without re-approval.</span>
+        </div>
+
+        <form id="addAccountForm" class="space-y-3">
+          <div>
+            <label for="colleagueNameInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Colleague Full Name</label>
+            <input id="colleagueNameInput" type="text" required placeholder="e.g. Bilal Ahmed" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+          </div>
+          <div>
+            <label for="colleagueEmailInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Colleague Google Email</label>
+            <input id="colleagueEmailInput" type="email" required placeholder="colleague@gmail.com" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+          </div>
+          <div class="flex items-center gap-2 pt-2">
+            <button id="btnBackToAccounts" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+              Back
+            </button>
+            <button type="submit" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i> Send Approval Request
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETUP BACKEND (BRAND-NEW APPS SCRIPT + GITHUB) MODAL ==================== -->
+  <div id="setupModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold">Brand-New Backend &amp; GitHub Pages Setup</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">100% standalone from Family Budget — creates your own Google Drive Archive &amp; Email Approval Gate.</p>
+        </div>
+        <button id="btnCloseSetupModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scroll space-y-5 text-xs">
+        <ol class="space-y-3 list-decimal pl-5 text-slate-700 dark:text-slate-300">
+          <li>
+            <strong>Create a brand-new Google Apps Script:</strong> Go to <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">script.google.com</code> → click <strong>New Project</strong> → name it <code class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">Permit-Consolidator-Sync</code>.
+          </li>
+          <li>
+            <strong>Paste the brand-new <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">Code.gs</code> below</strong> (update <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">ADMIN_EMAIL</code> on line 1 to your Gmail address).
+          </li>
+          <li>
+            <strong>Deploy as Web App:</strong> Click <strong>Deploy → New deployment → Web app</strong>, set <em>Execute as: Me</em> and <em>Who has access: Anyone</em>, authorize Drive &amp; Mail permissions, and copy the <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">/exec</code> URL.
+          </li>
+          <li>
+            <strong>Connect &amp; Host on GitHub Pages:</strong> Create a new GitHub repo (e.g. <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">hamzaaltaf98/permit-consolidator</code>), upload this HTML file as <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">index.html</code>, enable GitHub Pages, and paste your new <code class="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800">/exec</code> URL in the <strong>Accounts &amp; Drive</strong> tab.
+          </li>
+        </ol>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-slate-800 dark:text-slate-200">Brand-New Google Apps Script (Code.gs)</span>
+            <div class="flex items-center gap-2">
+              <button id="btnCopyAppsScript" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Code.gs
+              </button>
+              <button id="btnDownloadAppsScript" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download Code.gs
+              </button>
+            </div>
+          </div>
+          <pre id="appsScriptCodeBlock" class="p-4 rounded-xl bg-slate-950 text-emerald-300 text-[11px] overflow-x-auto custom-scroll max-h-72 leading-relaxed font-mono"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. CONSTANTS, STATE & BRAND-NEW APPS SCRIPT TEMPLATE
+    ===================================================================== */
+    const STORAGE_KEY = 'permit_consolidator_config_v1';
+    const IDB_NAME = 'PermitConsolidatorArchiveDB';
+    const IDB_STORE = 'dailyRuns';
+    const RETENTION_DAYS = 30;
+
+    const DEFAULT_SUB_SLOTS = [
+      { id: 'aps', label: 'APS', subName: 'APS', keyword: 'APS', hint: 'MANPOWER,PERMITS - APS...' },
+      { id: 'incol_tank', label: 'INCOL (Tank Area)', subName: 'INCOL', keyword: 'INCOL TANK', hint: 'INCOL -TANK AREA-...' },
+      { id: 'incol_mei', label: 'INCOL (MEI SSB)', subName: 'INCOL', keyword: 'INCOL MEI', hint: 'INCOL MEI SSB...' },
+      { id: 'tcc', label: 'TCC', subName: 'TCC', keyword: 'TCC', hint: 'TCC-DD-MM-YYYY...' },
+      { id: 'ccecc', label: 'CCECC', subName: 'CCECC', keyword: 'CCECC', hint: 'Manpower Details ... CCECC' },
+      { id: 'ccecc_m', label: 'CCECC (M)', subName: 'CCECC (M)', keyword: 'CCECC MEI', hint: '... CCECC MEI...' }
+    ];
+
+    const WISON_HSEO_MAP = {
+      'SAMARUDHIN': 'SAMIR UD DIN\n050 962 8177',
+      'SAMIR UD DIN': 'SAMIR UD DIN\n050 962 8177',
+      'NAVEEN KUMAR': 'NAVEEN KUMAR\n050 836 3216',
+      'SAMUEL': 'SAMUEL\n056 254 9776',
+      'JAFAR KHAN': 'JAFFER KHAN\n054 369 4088',
+      'JAFFER KHAN': 'JAFFER KHAN\n054 369 4088',
+      'SUNDAR': 'SOUNDAR\n056 876 9674',
+      'SOUNDAR': 'SOUNDAR\n056 876 9674',
+      'SHADAB': 'SHADAB\n050 478 4264',
+      'ZAFAR': 'ZAFAR\n050 639 4091',
+      'VIJAY': 'VIJAY\n056 664 5192'
+    };
+
+    const AA_PI_REPLACEMENTS = {
+      'TIN PAN': 'JIN PAN',
+      'TINPAN': 'JIN PAN',
+      'ALWIN': 'ALLWIN',
+      'LIWEN': 'LI WEN',
+      'LIWANG': 'LI WEN',
+      'LEWAN': 'LI WEN',
+      'LI WENG': 'LI WEN',
+      'ZHOA QIJUN': 'ZHAO QI JUN',
+      'LILEI': 'LI LEI',
+      'HAN XIAN LONG': 'HAN',
+      'HANXIANLING': 'HAN',
+      'R.BIBIN': 'BIBIN',
+      'LI JHANGUA': 'LI JIAN',
+      'LIJHANGUA': 'LI JIAN'
+    };
+
+    const APPS_SCRIPT_CODE = `// Permit Details Consolidator — Brand-New Standalone Backend (Code.gs)
+// Project 1005312 | Google Drive 30-Day Archive + Email-Gated Colleague Access
+const ADMIN_EMAIL = "hamzaaltaf98@gmail.com"; // <-- Replace with your Gmail address
+const ARCHIVE_FOLDER_NAME = "Permit_Details_30Day_Archive";
+const RETENTION_DAYS = 30;
+
+function getProps() {
+  return PropertiesService.getScriptProperties();
+}
+
+function getApprovedAccounts() {
+  const raw = getProps().getProperty("APPROVED_ACCOUNTS");
+  const list = raw ? JSON.parse(raw) : [];
+  if (!list.some(a => a.email.toLowerCase() === ADMIN_EMAIL.toLowerCase())) {
+    list.unshift({ name: "Hamza (Admin)", email: ADMIN_EMAIL, role: "admin", approvedAt: new Date().toISOString() });
+  }
+  return list;
+}
+
+function getPendingRequests() {
+  const raw = getProps().getProperty("PENDING_REQUESTS");
+  return raw ? JSON.parse(raw) : [];
+}
+
+function getArchiveFolder() {
+  const folders = DriveApp.getFoldersByName(ARCHIVE_FOLDER_NAME);
+  return folders.hasNext() ? folders.next() : DriveApp.createFolder(ARCHIVE_FOLDER_NAME);
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  const action = (e.parameter.action || "status").toLowerCase();
+
+  if (action === "approve" || action === "reject") {
+    const token = e.parameter.token || "";
+    const pending = getPendingRequests();
+    const idx = pending.findIndex(r => r.token === token);
+    if (idx === -1) {
+      return HtmlService.createHtmlOutput("<h3>Request not found or already processed.</h3>");
+    }
+    const req = pending.splice(idx, 1)[0];
+    getProps().setProperty("PENDING_REQUESTS", JSON.stringify(pending));
+
+    if (action === "approve") {
+      const approved = getApprovedAccounts();
+      if (!approved.some(a => a.email.toLowerCase() === req.email.toLowerCase())) {
+        approved.push({ name: req.name, email: req.email, role: "colleague", approvedAt: new Date().toISOString() });
+        getProps().setProperty("APPROVED_ACCOUNTS", JSON.stringify(approved));
+      }
+      // Share Archive Folder with approved colleague's Google Drive
+      try { getArchiveFolder().addEditor(req.email); } catch (err) {}
+      MailApp.sendEmail(
+        req.email,
+        "Access Approved — Permit Details Consolidator",
+        "Hi " + req.name + ",\\n\\nYour Google account (" + req.email + ") has been approved by " + ADMIN_EMAIL + ". You can now sign in to the Permit Details Consolidator web app directly without requesting access again."
+      );
+      return HtmlService.createHtmlOutput("<h2>Access Approved!</h2><p>" + req.name + " (" + req.email + ") is now permanently approved and linked to the shared Google Drive archive.</p>");
+    } else {
+      return HtmlService.createHtmlOutput("<h2>Request Rejected</h2><p>Access request for " + req.email + " was declined.</p>");
+    }
+  }
+
+  if (action === "state") {
+    pruneOldDriveFiles();
+    const history = JSON.parse(getProps().getProperty("HISTORY_INDEX") || "[]");
+    return jsonOut({
+      ok: true,
+      adminEmail: ADMIN_EMAIL,
+      approvedAccounts: getApprovedAccounts(),
+      pendingRequests: getPendingRequests(),
+      history: history
+    });
+  }
+
+  if (action === "download") {
+    const fileId = e.parameter.fileId;
+    if (!fileId) return jsonOut({ ok: false, error: "Missing fileId" });
+    const file = DriveApp.getFileById(fileId);
+    return jsonOut({
+      ok: true,
+      name: file.getName(),
+      base64: Utilities.base64Encode(file.getBlob().getBytes())
+    });
+  }
+
+  return jsonOut({ ok: true, service: "Permit Details Consolidator API" });
+}
+
+function doPost(e) {
+  const payload = JSON.parse(e.postData.contents || "{}");
+  const action = payload.action;
+
+  if (action === "requestAccess") {
+    const email = (payload.email || "").trim().toLowerCase();
+    const name = (payload.name || "").trim();
+    if (!email || !name) return jsonOut({ ok: false, error: "Name and email required" });
+
+    const approved = getApprovedAccounts();
+    if (approved.some(a => a.email.toLowerCase() === email)) {
+      return jsonOut({ ok: true, status: "already_approved", approvedAccounts: approved });
+    }
+
+    const pending = getPendingRequests().filter(r => r.email.toLowerCase() !== email);
+    const token = Utilities.getUuid();
+    pending.push({ name: name, email: email, token: token, requestedAt: new Date().toISOString() });
+    getProps().setProperty("PENDING_REQUESTS", JSON.stringify(pending));
+
+    const baseUrl = ScriptApp.getService().getUrl();
+    const approveUrl = baseUrl + "?action=approve&token=" + encodeURIComponent(token);
+    const rejectUrl = baseUrl + "?action=reject&token=" + encodeURIComponent(token);
+
+    MailApp.sendEmail({
+      to: ADMIN_EMAIL,
+      subject: "[Approval Needed] Colleague Access Request — Permit Consolidator",
+      htmlBody: "<p><strong>" + name + "</strong> (" + email + ") requested access to your <strong>Permit Details Consolidator</strong> web app and shared Google Drive archive.</p>" +
+                "<p><a href='" + approveUrl + "' style='background:#16a34a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold;'>Approve Permanently</a> &nbsp; " +
+                "<a href='" + rejectUrl + "' style='background:#dc2626;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold;'>Reject</a></p>"
+    });
+
+    return jsonOut({ ok: true, status: "pending", pendingRequests: pending });
+  }
+
+  if (action === "approveInApp" || action === "revokeAccount") {
+    const actor = (payload.actorEmail || "").toLowerCase();
+    if (actor !== ADMIN_EMAIL.toLowerCase()) return jsonOut({ ok: false, error: "Admin only" });
+    const targetEmail = (payload.targetEmail || "").toLowerCase();
+    let approved = getApprovedAccounts();
+    let pending = getPendingRequests();
+
+    if (action === "approveInApp") {
+      const found = pending.find(r => r.email.toLowerCase() === targetEmail);
+      pending = pending.filter(r => r.email.toLowerCase() !== targetEmail);
+      if (found && !approved.some(a => a.email.toLowerCase() === targetEmail)) {
+        approved.push({ name: found.name, email: found.email, role: "colleague", approvedAt: new Date().toISOString() });
+        try { getArchiveFolder().addEditor(found.email); } catch (err) {}
+      }
+    } else if (targetEmail !== ADMIN_EMAIL.toLowerCase()) {
+      approved = approved.filter(a => a.email.toLowerCase() !== targetEmail);
+      try { getArchiveFolder().removeEditor(targetEmail); } catch (err) {}
+    }
+
+    getProps().setProperty("APPROVED_ACCOUNTS", JSON.stringify(approved));
+    getProps().setProperty("PENDING_REQUESTS", JSON.stringify(pending));
+    return jsonOut({ ok: true, approvedAccounts: approved, pendingRequests: pending });
+  }
+
+  if (action === "saveRun") {
+    const actor = (payload.actorEmail || "").toLowerCase();
+    const approved = getApprovedAccounts();
+    if (!approved.some(a => a.email.toLowerCase() === actor)) {
+      return jsonOut({ ok: false, error: "Unauthorized account" });
+    }
+    const folder = getArchiveFolder();
+    const dateFolder = folder.createFolder(payload.dateStr + "_" + new Date().getTime());
+
+    const masterBlob = Utilities.newBlob(
+      Utilities.base64Decode(payload.masterFile.base64),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      payload.masterFile.name
+    );
+    const savedMaster = dateFolder.createFile(masterBlob);
+
+    const savedSubs = (payload.subFiles || []).map(sf => {
+      const b = Utilities.newBlob(
+        Utilities.base64Decode(sf.base64),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        sf.name
+      );
+      const f = dateFolder.createFile(b);
+      return { slot: sf.slot, name: sf.name, fileId: f.getId() };
+    });
+
+    let history = JSON.parse(getProps().getProperty("HISTORY_INDEX") || "[]");
+    history = history.filter(h => h.dateStr !== payload.dateStr);
+    history.unshift({
+      id: payload.id,
+      dateStr: payload.dateStr,
+      createdAt: new Date().toISOString(),
+      createdBy: actor,
+      permitCount: payload.permitCount,
+      totalWorkers: payload.totalWorkers,
+      warningsCount: payload.warningsCount,
+      folderId: dateFolder.getId(),
+      masterFile: { name: payload.masterFile.name, fileId: savedMaster.getId() },
+      subFiles: savedSubs
+    });
+    getProps().setProperty("HISTORY_INDEX", JSON.stringify(history));
+    pruneOldDriveFiles();
+    return jsonOut({ ok: true, history: JSON.parse(getProps().getProperty("HISTORY_INDEX") || "[]") });
+  }
+
+  return jsonOut({ ok: false, error: "Unknown action" });
+}
+
+function pruneOldDriveFiles() {
+  const cutoff = Date.now() - RETENTION_DAYS * 86400000;
+  const raw = getProps().getProperty("HISTORY_INDEX");
+  if (!raw) return;
+  const history = JSON.parse(raw);
+  const kept = [];
+  history.forEach(item => {
+    const ts = new Date(item.createdAt).getTime();
+    if (ts >= cutoff) {
+      kept.push(item);
+    } else if (item.folderId) {
+      try { DriveApp.getFolderById(item.folderId).setTrashed(true); } catch (err) {}
+    }
+  });
+  getProps().setProperty("HISTORY_INDEX", JSON.stringify(kept));
+}`;
+
+    const state = {
+      adminEmail: 'hamzaaltaf98@gmail.com',
+      syncUrl: '',
+      syncConnected: false,
+      activeAccount: null,
+      approvedAccounts: [
+        { name: 'Hamza (Admin)', email: 'hamzaaltaf98@gmail.com', role: 'admin', approvedAt: new Date().toISOString() }
+      ],
+      pendingRequests: [],
+      subSlots: JSON.parse(JSON.stringify(DEFAULT_SUB_SLOTS)),
+      masterFile: null,      // { name, buffer, sheetCount, latestSheet }
+      subFiles: {},          // slotId -> { name, buffer, size }
+      lastGenerated: null,   // { dateStr, fileName, buffer, rows, totalWorkers, warnings }
+      history: []            // merged from IndexedDB + Drive
+    };
+
+    /* =====================================================================
+       2. HELPERS: TOASTS, STORAGE, INDEXEDDB, CLIPBOARD
+    ===================================================================== */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-800 dark:bg-slate-700 text-white'
+      };
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 3600);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function copyText(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg, 'success')).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('Could not copy automatically — please copy manually.', 'warning');
+      }
+      ta.remove();
+    }
+
+    function saveConfig() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          adminEmail: state.adminEmail,
+          syncUrl: state.syncUrl,
+          activeAccountEmail: state.activeAccount ? state.activeAccount.email : null,
+          approvedAccounts: state.approvedAccounts,
+          pendingRequests: state.pendingRequests,
+          subSlots: state.subSlots
+        }));
+      } catch (e) {}
+    }
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const cfg = JSON.parse(raw);
+          if (cfg.adminEmail) state.adminEmail = cfg.adminEmail;
+          if (cfg.syncUrl) state.syncUrl = cfg.syncUrl;
+          if (Array.isArray(cfg.approvedAccounts) && cfg.approvedAccounts.length) {
+            state.approvedAccounts = cfg.approvedAccounts;
+          }
+          if (Array.isArray(cfg.pendingRequests)) {
+            state.pendingRequests = cfg.pendingRequests;
+          }
+          if (Array.isArray(cfg.subSlots) && cfg.subSlots.length) {
+            state.subSlots = cfg.subSlots;
+          }
+          if (cfg.activeAccountEmail) {
+            state.activeAccount = state.approvedAccounts.find(a => a.email.toLowerCase() === cfg.activeAccountEmail.toLowerCase()) || null;
+          }
+        }
+      } catch (e) {}
+
+      // Check URL ?syncUrl= parameter (for Colleague Invite Links)
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const paramSync = params.get('syncUrl');
+        if (paramSync && paramSync.startsWith('https://')) {
+          state.syncUrl = paramSync;
+          saveConfig();
+        }
+      } catch (e) {}
+    }
+
+    function openArchiveDB() {
+      return new Promise((resolve, reject) => {
+        try {
+          const req = indexedDB.open(IDB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }
+
+    async function saveRunToIDB(runRecord) {
+      try {
+        const db = await openArchiveDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readwrite');
+          tx.objectStore(IDB_STORE).put(runRecord);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        await pruneIDB();
+      } catch (err) {
+        console.warn('IndexedDB save fallback:', err);
+      }
+    }
+
+    async function pruneIDB() {
+      try {
+        const db = await openArchiveDB();
+        const cutoff = Date.now() - RETENTION_DAYS * 86400000;
+        const all = await loadAllRunsFromIDB();
+        const toDelete = all.filter(r => new Date(r.createdAt).getTime() < cutoff);
+        if (toDelete.length) {
+          await new Promise((resolve) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            const store = tx.objectStore(IDB_STORE);
+            toDelete.forEach(item => store.delete(item.id));
+            tx.oncomplete = () => resolve();
+          });
+        }
+      } catch (err) {}
+    }
+
+    async function loadAllRunsFromIDB() {
+      try {
+        const db = await openArchiveDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, 'readonly');
+          const req = tx.objectStore(IDB_STORE).getAll();
+          req.onsuccess = () => resolve((req.result || []).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+          req.onerror = () => reject(req.error);
+        });
+      } catch (err) {
+        return [];
+      }
+    }
+
+    function arrayBufferToBase64(buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    }
+
+    function base64ToUint8Array(base64) {
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function triggerDownload(bufferOrBytes, filename) {
+      const blob = new Blob([bufferOrBytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    /* =====================================================================
+       3. PERMIT CONSOLIDATION ENGINE (EXACT MASTER RULES + EXCELJS)
+    ===================================================================== */
+    function formatDateDDMMYYYY(isoDate) {
+      const [y, m, d] = isoDate.split('-');
+      return `${d}-${m}-${y}`;
+    }
+
+    function formatDisplayDate(dt) {
+      if (!(dt instanceof Date) || isNaN(dt.getTime())) return String(dt || '');
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${dt.getDate()}-${months[dt.getMonth()]}-${String(dt.getFullYear()).slice(-2)}`;
+    }
+
+    function normPermitKey(p) {
+      if (p === null || p === undefined) return '';
+      const s = String(p).trim();
+      const m = s.match(/^(\d{4}-\d+)-0*(\d+)$/);
+      if (m) return `${m[1]}-${String(parseInt(m[2], 10)).padStart(9, '0')}`;
+      return s;
+    }
+
+    function formatPermitValue(p, subName, area) {
+      if (p === null || p === undefined) return '';
+      if (typeof p === 'number') {
+        const pi = Math.trunc(p);
+        if (subName === 'APS' && area === 'BROWN' && pi === 737083) return 120001737083;
+        return pi;
+      }
+      const s = String(p).trim();
+      const m = s.match(/^(\d{4}-\d+)-0*(\d+)$/);
+      if (m) return `${m[1]}-${String(parseInt(m[2], 10)).padStart(9, '0')}`;
+      if (/^\d+$/.test(s)) {
+        const pi = parseInt(s, 10);
+        if (subName === 'APS' && area === 'BROWN' && pi === 737083) return 120001737083;
+        return pi;
+      }
+      return s;
+    }
+
+    function formatPhone(digitsStr) {
+      let d = String(digitsStr || '').replace(/\D/g, '');
+      if (!d) return '';
+      if (d === '059983662') d = '0509983662';
+      if (d.length === 11 && d.startsWith('005')) d = d.slice(1);
+      if (d.startsWith('971') && d.length === 12) d = '0' + d.slice(3);
+      if (d.length === 10 && d.startsWith('05')) return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
+      if (d.length === 9 && d.startsWith('5')) {
+        d = '0' + d;
+        return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`;
+      }
+      if (d.startsWith('91') && d.length === 12) return `+91 ${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}`;
+      return String(digitsStr).trim();
+    }
+
+    function formatPersonCell(val, isWison = false, defaultIfEmpty = 'N/A') {
+      if (val === null || val === undefined) return defaultIfEmpty;
+      let s = String(val).trim();
+      if (!s || ['N/A', 'NA', '-', 'NIL', 'NONE'].includes(s.toUpperCase())) return defaultIfEmpty;
+
+      let hasNight = false;
+      if (/\(?\s*NIGHT\s*SHIFT\s*\)?/i.test(s)) {
+        hasNight = true;
+        s = s.replace(/\(?\s*NIGHT\s*SHIFT\s*\)?/gi, '').trim();
+      }
+      s = s.replace(/^\s*M[RS]\.?\s*/i, '').trim();
+
+      const phoneRegex = /(\+?\d[\d\s\-]{7,}\d)/g;
+      const allPhones = [...s.matchAll(phoneRegex)];
+      if (allPhones.length >= 2) {
+        const lines = [];
+        s.split(/\r?\n/).forEach(rawLine => {
+          const rl = rawLine.trim();
+          if (!rl) return;
+          const pm = rl.match(/(\+?\d[\d\s\-]{7,}\d)/);
+          if (pm) {
+            const pf = formatPhone(pm[1]);
+            const np = (rl.slice(0, pm.index) + ' ' + rl.slice(pm.index + pm[0].length)).replace(/\s+/g, ' ').trim().toUpperCase();
+            if (np) lines.push(np);
+            if (pf) lines.push(pf);
+          } else {
+            lines.push(rl.replace(/\s+/g, ' ').toUpperCase());
+          }
+        });
+        return lines.join('\n') || defaultIfEmpty;
+      }
+
+      let phoneFmt = '';
+      let namePart = s;
+      if (allPhones.length === 1) {
+        const pm = allPhones[0];
+        phoneFmt = formatPhone(pm[1]);
+        namePart = (s.slice(0, pm.index) + ' ' + s.slice(pm.index + pm[0].length)).trim();
+      }
+
+      namePart = namePart.replace(/[\r\n]+/g, ' ').replace(/\s*-\s*$/, '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+      if (isWison && WISON_HSEO_MAP[namePart]) {
+        if (!phoneFmt || WISON_HSEO_MAP[namePart].includes(phoneFmt)) {
+          return WISON_HSEO_MAP[namePart];
+        }
+      }
+
+      const lines = [];
+      if (namePart) lines.push(namePart);
+      if (phoneFmt) lines.push(phoneFmt);
+      if (hasNight) lines.push('(NIGHT SHIFT)');
+      return lines.join('\n') || defaultIfEmpty;
+    }
+
+    function formatApLs(val) {
+      if (val === null || val === undefined) return 'N/A';
+      const s = String(val).trim();
+      if (!s || ['N/A', 'NA', '-', 'NIL', 'NONE'].includes(s.toUpperCase())) return 'N/A';
+
+      const pm = s.match(/(\+?\d[\d\s\-]{7,}\d)/);
+      let phoneFmt = '';
+      let rest = s;
+      if (pm) {
+        phoneFmt = formatPhone(pm[1]);
+        rest = (s.slice(0, pm.index) + ' ' + s.slice(pm.index + pm[0].length)).trim();
+      }
+
+      let role = '';
+      if (/\bL\.?S\.?\b|LIFTING\s+SUPERVISOR/i.test(rest)) {
+        role = '(LS)';
+        rest = rest.replace(/\(?\s*(?:L\.?S\.?|LIFTING\s+SUPERVISOR)\s*\)?\s*[-:]?\s*/gi, ' ');
+      } else if (/\bA\.?P\.?\b|APPOINTED\s+PERSON/i.test(rest)) {
+        role = '(AP)';
+        rest = rest.replace(/\(?\s*(?:LIFTING\s+)?(?:A\.?P\.?|APPOINTED\s+PERSON)\s*\)?\s*[-:]?\s*/gi, ' ');
+      }
+
+      let name = rest.replace(/[\r\n]+/g, ' ').replace(/^\s*[-:]+\s*|\s*[-:]+\s*$/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, '').toUpperCase();
+      if (!role && ['UDHAY PRATAP', 'JACKSON', 'SHOHIB'].includes(name)) role = '(LS)';
+      if (name === 'MENESH') name = 'MANESH';
+
+      const lines = [name, role, phoneFmt].filter(Boolean);
+      return lines.join('\n') || 'N/A';
+    }
+
+    function formatScaffolding(val) {
+      if (val === null || val === undefined) return 'N/A';
+      const s = String(val).trim();
+      if (!s || ['N/A', 'NA', '-', 'NIL', 'NONE'].includes(s.toUpperCase())) return 'N/A';
+
+      const pm = s.match(/(\+?\d[\d\s\-]{7,}\d)/);
+      let phoneFmt = '';
+      let rest = s;
+      if (pm) {
+        phoneFmt = formatPhone(pm[1]);
+        rest = (s.slice(0, pm.index) + ' ' + s.slice(pm.index + pm[0].length)).trim();
+      }
+
+      let role = '(SCAFFOLDING SUPERVISOR)';
+      if (/INSPECTOR|INCHARGE/i.test(rest)) role = '(SCAFFOLDING INSPECTOR)';
+      rest = rest.replace(/\(?\s*S?CAFF?OLDING\s+(?:SUPERVISOR|INSPECTOR|INCHARGE)\s*\)?/gi, ' ');
+      const name = rest.replace(/[\r\n]+/g, ' ').replace(/^\s*[-:]+\s*|\s*[-:]+\s*$/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+
+      const lines = [name, role, phoneFmt].filter(Boolean);
+      return lines.join('\n') || 'N/A';
+    }
+
+    function formatAaPi(val) {
+      if (val === null || val === undefined) return 'N/A';
+      const s = String(val).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.$/, '').toUpperCase();
+      if (!s || ['N/A', 'NA', '-'].includes(s)) return 'N/A';
+      return AA_PI_REPLACEMENTS[s] || s;
+    }
+
+    function formatArea(val) {
+      if (!val) return 'GREEN';
+      const s = String(val).trim().toUpperCase().replace(/[()]/g, '').trim();
+      return s.includes('BROWN') ? 'BROWN' : 'GREEN';
+    }
+
+    function extractCellPrimitive(cell) {
+      if (!cell || cell.value === null || cell.value === undefined) return null;
+      const v = cell.value;
+      if (v instanceof Date) return new Date(v.getFullYear(), v.getMonth(), v.getDate());
+      if (typeof v === 'object') {
+        if (v.result !== undefined) {
+          if (v.result instanceof Date) return new Date(v.result.getFullYear(), v.result.getMonth(), v.result.getDate());
+          return v.result;
+        }
+        if (Array.isArray(v.richText)) return v.richText.map(r => r.text).join('');
+        if (v.text !== undefined) return v.text;
+      }
+      return v;
+    }
+
+    function parseExcelDate(val) {
+      if (val instanceof Date && !isNaN(val.getTime())) {
+        return new Date(val.getFullYear(), val.getMonth(), val.getDate());
+      }
+      if (typeof val === 'number' && val > 30000 && val < 60000) {
+        const epoch = new Date(Date.UTC(1899, 11, 30));
+        const dt = new Date(epoch.getTime() + Math.round(val) * 86400000);
+        return new Date(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate());
+      }
+      if (typeof val === 'string') {
+        const s = val.trim();
+        const m1 = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+        if (m1) {
+          let y = parseInt(m1[3], 10);
+          if (y < 100) y += 2000;
+          return new Date(y, parseInt(m1[2], 10) - 1, parseInt(m1[1], 10));
+        }
+        const parsed = new Date(s);
+        if (!isNaN(parsed.getTime())) return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+      }
+      return null;
+    }
+
+    function sameCalendarDate(a, b) {
+      return a instanceof Date && b instanceof Date &&
+        a.getFullYear() === b.getFullYear() &&
+        a.getMonth() === b.getMonth() &&
+        a.getDate() === b.getDate();
+    }
+
+    function detectSlotFromFilename(filename) {
+      const f = filename.toUpperCase();
+      // First pass: multi-token specific keywords (e.g. 'INCOL MEI', 'CCECC MEI')
+      const sorted = [...state.subSlots].sort((a, b) => (b.keyword || '').length - (a.keyword || '').length);
+      for (const slot of sorted) {
+        const kw = (slot.keyword || slot.subName || slot.label || '').toUpperCase().trim();
+        if (!kw) continue;
+        const tokens = kw.split(/\s+/).filter(Boolean);
+        if (tokens.length > 1) {
+          if (tokens.every(t => f.includes(t) || (t === 'MEI' && (f.includes('SSB') || f.includes('(M)'))))) {
+            return slot.id;
+          }
+        }
+      }
+      // Second pass: single-token keywords
+      for (const slot of sorted) {
+        const kw = (slot.keyword || slot.subName || slot.label || '').toUpperCase().trim();
+        if (!kw) continue;
+        const firstTok = kw.split(/\s+/)[0];
+        if (firstTok && f.includes(firstTok)) {
+          // Avoid matching 'INCOL TANK' if it actually looks like MEI/SSB and an INCOL MEI slot exists
+          if (slot.id === 'incol_tank' && (f.includes('MEI') || f.includes('SSB'))) continue;
+          if (slot.id === 'ccecc' && (f.includes('MEI') || f.includes('(M)'))) continue;
+          return slot.id;
+        }
+      }
+      return null;
+    }
+
+    async function runMergeEngine(confirmedMissing = false) {
+      const isoDate = document.getElementById('targetDateInput').value;
+      if (!isoDate) {
+        showToast('Please select a target working date.', 'warning');
+        return;
+      }
+      if (!state.masterFile) {
+        showToast('Please upload the previous Master Workbook first.', 'warning');
+        return;
+      }
+      if (!state.subSlots.length) {
+        showToast('Please add at least one Subcontractor slot first.', 'warning');
+        return;
+      }
+
+      const missingSlots = state.subSlots.filter(s => !state.subFiles[s.id]);
+      if (missingSlots.length > 0 && !confirmedMissing) {
+        const [yy, mm, dd] = isoDate.split('-');
+        const formatted = `${dd}-${mm}-${yy}`;
+        const actorName = state.activeAccount ? `${state.activeAccount.name} (${state.activeAccount.email})` : state.adminEmail;
+        document.getElementById('missingSubsActorLine').textContent = `Logged in as: ${actorName}`;
+        document.getElementById('missingSubsDateLabel').textContent = formatted;
+        document.getElementById('missingSubsList').innerHTML = missingSlots.map(s => `<li>${escapeHtml(s.label)} <span class="font-normal text-amber-700 dark:text-amber-300">(${escapeHtml(s.subName)})</span></li>`).join('');
+        document.getElementById('missingSubsModal').classList.remove('hidden');
+        lucide.createIcons();
+        return;
+      }
+
+      const btn = document.getElementById('btnGenerateMaster');
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Merging Workbooks...</span>`;
+      lucide.createIcons();
+
+      try {
+        const [y, m, d] = isoDate.split('-').map(Number);
+        const targetDateObj = new Date(y, m - 1, d);
+        const targetDateStr = `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`;
+        const shortDateStr = `${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${String(y).slice(-2)}`;
+
+        // 1. Load Master Workbook via ExcelJS
+        const masterWb = new ExcelJS.Workbook();
+        await masterWb.xlsx.load(state.masterFile.buffer.slice(0));
+
+        // Identify previous latest sheet (ignore targetDateStr if re-running same date)
+        const existingSheets = masterWb.worksheets.filter(ws => ws.name.trim() !== targetDateStr);
+        const prevWs = existingSheets[existingSheets.length - 1];
+        if (!prevWs) throw new Error('Master workbook has no previous date sheet.');
+
+        // Build map of previous sheet permits (both for warnings AND carry-forward of missing subcontractors)
+        const prevPermitMap = {};
+        const prevRowsBySub = {};
+        prevWs.eachRow((row, rowNum) => {
+          if (rowNum < 6) return;
+          const sno = extractCellPrimitive(row.getCell(1));
+          if (sno && String(sno).trim().toUpperCase().startsWith('TOTAL')) return;
+          const pRaw = extractCellPrimitive(row.getCell(16));
+          if (!pRaw) return;
+          const pKey = normPermitKey(pRaw);
+          const subVal = String(extractCellPrimitive(row.getCell(2)) || '').trim().toUpperCase();
+          const normSubKey = subVal === 'APS ENERGY' ? 'APS' : subVal;
+          const startDtVal = parseExcelDate(extractCellPrimitive(row.getCell(19)));
+          const endDtVal = parseExcelDate(extractCellPrimitive(row.getCell(20)));
+          prevPermitMap[pKey] = {
+            sub: normSubKey,
+            type: String(extractCellPrimitive(row.getCell(15)) || '').trim().toUpperCase(),
+            startDt: startDtVal,
+            endDt: endDtVal
+          };
+          const fullRowObj = {
+            subName: normSubKey,
+            wison: String(extractCellPrimitive(row.getCell(3)) ?? 'N/A'),
+            hseo: String(extractCellPrimitive(row.getCell(4)) ?? 'N/A'),
+            pa: String(extractCellPrimitive(row.getCell(5)) ?? 'N/A'),
+            jp: String(extractCellPrimitive(row.getCell(6)) ?? 'N/A'),
+            aa: String(extractCellPrimitive(row.getCell(7)) ?? 'N/A'),
+            pi: String(extractCellPrimitive(row.getCell(8)) ?? 'N/A'),
+            apLs: String(extractCellPrimitive(row.getCell(9)) ?? 'N/A'),
+            scaff: String(extractCellPrimitive(row.getCell(10)) ?? 'N/A'),
+            loc: String(extractCellPrimitive(row.getCell(11)) ?? ''),
+            workers: Number(extractCellPrimitive(row.getCell(12))) || 0,
+            area: formatArea(extractCellPrimitive(row.getCell(13))),
+            equip: String(extractCellPrimitive(row.getCell(14)) ?? ''),
+            ptype: String(extractCellPrimitive(row.getCell(15)) ?? '').trim().toUpperCase(),
+            pnum: pRaw,
+            pKey,
+            jobDesc: String(extractCellPrimitive(row.getCell(17)) ?? ''),
+            status: 'REVALIDATION',
+            startDt: startDtVal,
+            endDt: endDtVal
+          };
+          if (!prevRowsBySub[normSubKey]) prevRowsBySub[normSubKey] = [];
+          prevRowsBySub[normSubKey].push(fullRowObj);
+        });
+
+        // 2. Parse all subcontractor slots in exact sequence (carry forward non-expired rows for missing slots)
+        const greenRows = [];
+        const brownRows = [];
+        const warnings = [];
+        const uploadedPermitKeysBySub = {};
+        const carriedForwardSubNames = new Set();
+
+        // First collect permit keys from any uploaded files per subName (so shared subNames like INCOL don't duplicate)
+        for (const slot of state.subSlots) {
+          const sf = state.subFiles[slot.id];
+          if (!sf) continue;
+          const subKey = (slot.subName || slot.label).trim().toUpperCase();
+          if (!uploadedPermitKeysBySub[subKey]) uploadedPermitKeysBySub[subKey] = new Set();
+          const tmpWb = new ExcelJS.Workbook();
+          await tmpWb.xlsx.load(sf.buffer.slice(0));
+          let tmpWs = tmpWb.worksheets.find(s => s.name.includes(shortDateStr) || s.name.includes(targetDateStr)) || tmpWb.worksheets[0];
+          for (let r = 6; r <= tmpWs.rowCount; r++) {
+            const pRaw = extractCellPrimitive(tmpWs.getRow(r).getCell(16));
+            if (pRaw) uploadedPermitKeysBySub[subKey].add(normPermitKey(pRaw));
+          }
+        }
+
+        for (const slot of state.subSlots) {
+          const sf = state.subFiles[slot.id];
+          const subLabel = (slot.subName || slot.label).trim().toUpperCase();
+
+          if (!sf) {
+            // Carry forward previous day's permits for this missing subcontractor, removing ONLY expired permits
+            if (!carriedForwardSubNames.has(subLabel)) {
+              carriedForwardSubNames.add(subLabel);
+              const prevList = prevRowsBySub[subLabel] || [];
+              const alreadyUploaded = uploadedPermitKeysBySub[subLabel] || new Set();
+              let keptCount = 0;
+              let expiredRemoved = 0;
+              prevList.forEach(pr => {
+                if (alreadyUploaded.has(pr.pKey)) return;
+                if (pr.endDt && pr.endDt < targetDateObj) {
+                  expiredRemoved++;
+                  return;
+                }
+                keptCount++;
+                if (pr.area === 'BROWN') brownRows.push(pr);
+                else greenRows.push(pr);
+              });
+              warnings.push(`${slot.label} (${subLabel}): File not uploaded — carried forward ${keptCount} active permit(s) from ${prevWs.name} and removed ${expiredRemoved} expired permit(s).`);
+            }
+            continue;
+          }
+          const subWb = new ExcelJS.Workbook();
+          await subWb.xlsx.load(sf.buffer.slice(0));
+
+          // Pick sheet matching target date if multi-sheet (like APS), else first sheet
+          let subWs = subWb.worksheets.find(s => s.name.includes(shortDateStr) || s.name.includes(targetDateStr));
+          if (!subWs) subWs = subWb.worksheets[0];
+
+          for (let r = 6; r <= subWs.rowCount; r++) {
+            const row = subWs.getRow(r);
+            const vals = [];
+            for (let c = 1; c <= 20; c++) vals.push(extractCellPrimitive(row.getCell(c)));
+
+            const pRaw = vals[15];
+            if (pRaw === null || pRaw === undefined || String(pRaw).trim() === '') continue;
+            if (vals[0] !== null && String(vals[0]).trim().toUpperCase().startsWith('TOTAL')) continue;
+
+            const workersRaw = vals[11];
+            const isHidden = Boolean(row.hidden);
+            if (isHidden) {
+              if (typeof workersRaw === 'number' && workersRaw > 0) {
+                warnings.push(`${subLabel} — Permit ${normPermitKey(pRaw)}: Row was hidden in subcontractor file (excluded), though ${workersRaw} workers were entered. Confirm if inactive.`);
+              }
+              continue;
+            }
+
+            if (workersRaw === null || workersRaw === undefined) continue;
+            let workers = 0;
+            if (typeof workersRaw === 'string') {
+              const wc = workersRaw.trim().toUpperCase();
+              if (!wc || wc.includes('NO WORK')) continue;
+              if (/^\d+$/.test(wc)) workers = parseInt(wc, 10);
+              else continue;
+            } else if (typeof workersRaw === 'number') {
+              workers = Math.round(workersRaw);
+            } else {
+              continue;
+            }
+
+            const area = formatArea(vals[12]);
+            const subName = subLabel; // Always 'APS' even for Brownfield per user's 07-12 update
+            const wison = formatPersonCell(vals[2], true);
+            const hseo = formatPersonCell(vals[3], false);
+            const paDefault = slot.id === 'aps' ? 'BIBIN' : 'N/A';
+            const pa = formatPersonCell(vals[4], false, paDefault);
+            const jp = formatPersonCell(vals[5], false);
+            const aa = formatAaPi(vals[6]);
+            const pi = formatAaPi(vals[7]);
+
+            let rawAp = vals[8];
+            let rawScaff = vals[9];
+            if (rawAp && /S?CAFF?OLDING/i.test(String(rawAp))) {
+              if (!rawScaff || ['','N/A','NONE'].includes(String(rawScaff).trim().toUpperCase())) {
+                rawScaff = rawAp;
+                rawAp = null;
+              }
+            }
+
+            const apLs = formatApLs(rawAp);
+            const scaff = formatScaffolding(rawScaff);
+            const loc = vals[10] !== null ? String(vals[10]).trim() : '';
+            const equip = vals[13] !== null ? String(vals[13]).trim() : '';
+            const ptype = vals[14] !== null ? String(vals[14]).trim().toUpperCase() : '';
+            const pnum = formatPermitValue(pRaw, subName, area);
+            const pKey = normPermitKey(pnum);
+            const jobDesc = vals[16] !== null ? String(vals[16]).trim() : '';
+            const startDt = parseExcelDate(vals[18]);
+            const endDt = parseExcelDate(vals[19]);
+
+            const status = (startDt && sameCalendarDate(startDt, targetDateObj)) ? 'NEW' : 'REVALIDATION';
+
+            // Discrepancy Checks
+            if (prevPermitMap[pKey]) {
+              const prev = prevPermitMap[pKey];
+              if (prev.type && ptype && prev.type !== ptype) {
+                warnings.push(`${subName} — Permit ${pKey}: TYPE changed from ${prev.type} to ${ptype}.`);
+              }
+              if (prev.startDt && startDt && !sameCalendarDate(prev.startDt, startDt)) {
+                warnings.push(`${subName} — Permit ${pKey}: START DATE changed from ${formatDisplayDate(prev.startDt)} to ${formatDisplayDate(startDt)}.`);
+              }
+              if (prev.endDt && endDt && !sameCalendarDate(prev.endDt, endDt)) {
+                warnings.push(`${subName} — Permit ${pKey}: END DATE changed from ${formatDisplayDate(prev.endDt)} to ${formatDisplayDate(endDt)}.`);
+              }
+            }
+            if (startDt && endDt) {
+              if (endDt < startDt) {
+                warnings.push(`${subName} — Permit ${pKey}: END DATE (${formatDisplayDate(endDt)}) is earlier than START DATE (${formatDisplayDate(startDt)}) — likely a month typo.`);
+              } else if (endDt < targetDateObj) {
+                warnings.push(`${subName} — Permit ${pKey}: Permit appears EXPIRED (End Date ${formatDisplayDate(endDt)} < ${targetDateStr}).`);
+              }
+              if (startDt > targetDateObj) {
+                warnings.push(`${subName} — Permit ${pKey}: Future START DATE (${formatDisplayDate(startDt)}).`);
+              }
+              const mPref = String(pnum).match(/^26(\d{2})-/);
+              if (mPref && parseInt(mPref[1], 10) !== (startDt.getMonth() + 1)) {
+                warnings.push(`${subName} — Permit ${pnum}: Prefix 26${mPref[1]} mismatches start date month (${formatDisplayDate(startDt)}).`);
+              }
+            }
+
+            const rowObj = {
+              subName, wison, hseo, pa, jp, aa, pi, apLs, scaff,
+              loc, workers, area, equip, ptype, pnum, jobDesc, status, startDt, endDt
+            };
+            if (area === 'BROWN') brownRows.push(rowObj);
+            else greenRows.push(rowObj);
+          }
+        }
+
+        const mergedRows = [...greenRows, ...brownRows];
+        if (!mergedRows.length) {
+          throw new Error('No active permits found in the uploaded subcontractor files.');
+        }
+
+        // 3. Create (or replace) targetDateStr worksheet inside Master Workbook
+        const existingTarget = masterWb.getWorksheet(targetDateStr);
+        if (existingTarget) masterWb.removeWorksheet(existingTarget.id);
+
+        const newWs = masterWb.addWorksheet(targetDateStr, {
+          views: [{ showGridLines: true }],
+          pageSetup: { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+        });
+
+        // Copy column widths from previous sheet
+        for (let c = 1; c <= 20; c++) {
+          const prevCol = prevWs.getColumn(c);
+          newWs.getColumn(c).width = prevCol.width || 15;
+        }
+
+        // Copy header rows 1..5 (values, styles, heights)
+        for (let r = 1; r <= 5; r++) {
+          const srcRow = prevWs.getRow(r);
+          const dstRow = newWs.getRow(r);
+          dstRow.height = srcRow.height || (r === 3 ? 19.5 : 39.95);
+          for (let c = 1; c <= 20; c++) {
+            const sc = srcRow.getCell(c);
+            const dc = dstRow.getCell(c);
+            dc.value = sc.value;
+            if (sc.style) dc.style = JSON.parse(JSON.stringify(sc.style));
+          }
+        }
+
+        // Copy header merges (rows 1..4)
+        newWs.mergeCells('A1:B2');
+        newWs.mergeCells('C1:S1');
+        newWs.mergeCells('C2:S2');
+        newWs.mergeCells('T1:T2');
+        newWs.mergeCells('A3:T3');
+        newWs.mergeCells('A4:T4');
+        newWs.getCell('A3').value = `Date : ${targetDateStr}`;
+
+        // Clone embedded logos from prevWs to newWs
+        try {
+          const imgs = prevWs.getImages();
+          imgs.forEach(img => {
+            newWs.addImage(img.imageId, img.range);
+          });
+        } catch (err) {}
+
+        // Shared Borders & Styles
+        const medBorder = {
+          top: { style: 'medium', color: { argb: 'FF000000' } },
+          left: { style: 'medium', color: { argb: 'FF000000' } },
+          bottom: { style: 'medium', color: { argb: 'FF000000' } },
+          right: { style: 'medium', color: { argb: 'FF000000' } }
+        };
+        const centerWrap = { horizontal: 'center', vertical: 'center', wrapText: true };
+
+        // Write merged data rows (Row 6 .. 6 + N - 1)
+        const startRow = 6;
+        let totalWorkers = 0;
+
+        mergedRows.forEach((item, idx) => {
+          const r = startRow + idx;
+          totalWorkers += Number(item.workers) || 0;
+          const row = newWs.getRow(r);
+          row.height = 66;
+
+          const rowArr = [
+            idx + 1,
+            item.subName,
+            item.wison,
+            item.hseo,
+            item.pa,
+            item.jp,
+            item.aa,
+            item.pi,
+            item.apLs,
+            item.scaff,
+            item.loc,
+            item.workers,
+            item.area,
+            item.equip,
+            item.ptype,
+            item.pnum,
+            item.jobDesc,
+            item.status,
+            item.startDt,
+            item.endDt
+          ];
+
+          for (let c = 1; c <= 20; c++) {
+            const cell = row.getCell(c);
+            cell.value = rowArr[c - 1];
+            cell.alignment = centerWrap;
+            cell.border = medBorder;
+            cell.font = { name: 'Arial', size: 10, bold: false, color: { argb: 'FF000000' } };
+
+            // Exact user design from 07-12-2026:
+            // Col 2 (B - SUB-CONTRACTOR): Solid Yellow #FFFF00
+            if (c === 2) {
+              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
+            }
+            // Col 18 (R - NEW / REVALIDATION): Light Cream #FFFFCC + Bold Red #FF0000
+            if (c === 18) {
+              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFCC' } };
+              cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFF0000' } };
+            }
+            if (c === 19 || c === 20) {
+              cell.numFmt = 'd-mmm-yy';
+            } else if (c === 16 && typeof rowArr[c - 1] === 'number') {
+              cell.numFmt = '0';
+            }
+          }
+        });
+
+        // Total Row
+        const lastDataRow = startRow + mergedRows.length - 1;
+        const totalRowNum = lastDataRow + 1;
+        const totalRow = newWs.getRow(totalRowNum);
+        totalRow.height = 27;
+
+        for (let c = 1; c <= 20; c++) {
+          const tc = totalRow.getCell(c);
+          tc.border = medBorder;
+          tc.alignment = { horizontal: 'center', vertical: 'center' };
+          tc.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
+        }
+        totalRow.getCell(1).value = 'Total';
+        totalRow.getCell(12).value = { formula: `SUM(L${startRow}:L${lastDataRow})`, result: totalWorkers };
+        newWs.mergeCells(`B${totalRowNum}:K${totalRowNum}`);
+        newWs.mergeCells(`M${totalRowNum}:T${totalRowNum}`);
+
+        // 4. Add Exact Conditional Formatting Rules (Columns M, O, P, T)
+        newWs.addConditionalFormatting({
+          ref: `M${startRow}:M${lastDataRow}`,
+          rules: [
+            {
+              type: 'containsText',
+              operator: 'containsText',
+              text: 'GREEN',
+              priority: 1,
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FF92D050' } } }
+            },
+            {
+              type: 'containsText',
+              operator: 'containsText',
+              text: 'BROWN',
+              priority: 2,
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC65911' } }, font: { color: { argb: 'FFFFFFFF' }, bold: true } }
+            }
+          ]
+        });
+
+        newWs.addConditionalFormatting({
+          ref: `O${startRow}:O${lastDataRow}`,
+          rules: [
+            {
+              type: 'containsText',
+              operator: 'containsText',
+              text: 'HWP',
+              priority: 3,
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFF0000' } }, font: { color: { argb: 'FFFFFFFF' }, bold: true } }
+            },
+            {
+              type: 'containsText',
+              operator: 'containsText',
+              text: 'CWP',
+              priority: 4,
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFFF00' } } }
+            },
+            {
+              type: 'containsText',
+              operator: 'containsText',
+              text: 'GWP',
+              priority: 5,
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FF00B0F0' } } }
+            }
+          ]
+        });
+
+        newWs.addConditionalFormatting({
+          ref: `P${startRow}:P${lastDataRow}`,
+          rules: [
+            {
+              type: 'expression',
+              formulae: [`COUNTIF($P:$P,P${startRow})>1`],
+              priority: 6,
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' }, bold: true } }
+            }
+          ]
+        });
+
+        newWs.addConditionalFormatting({
+          ref: `T${startRow}:T${lastDataRow}`,
+          rules: [
+            {
+              type: 'expression',
+              formulae: [`AND($T${startRow}<>"",$T${startRow}<TODAY())`],
+              priority: 7,
+              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFF0000' } }, font: { color: { argb: 'FFFFFFFF' }, bold: true } }
+            }
+          ]
+        });
+
+        // Write updated master workbook to ArrayBuffer
+        const outBuffer = await masterWb.xlsx.writeBuffer();
+        const outFileName = `Permit Details ${targetDateStr}.xlsx`;
+
+        state.lastGenerated = {
+          dateStr: targetDateStr,
+          fileName: outFileName,
+          buffer: outBuffer,
+          rows: mergedRows,
+          totalWorkers,
+          warnings
+        };
+
+        // 5. Save snapshot to 30-Day Local History (IndexedDB) + Google Drive Sync (if connected)
+        const runId = `run_${targetDateStr}_${Date.now()}`;
+        const subFilesArchive = state.subSlots
+          .filter(s => state.subFiles[s.id])
+          .map(s => ({
+            slot: s.label,
+            name: state.subFiles[s.id].name,
+            buffer: state.subFiles[s.id].buffer
+          }));
+
+        const runRecord = {
+          id: runId,
+          dateStr: targetDateStr,
+          createdAt: new Date().toISOString(),
+          createdBy: state.activeAccount ? state.activeAccount.email : state.adminEmail,
+          permitCount: mergedRows.length,
+          totalWorkers,
+          warningsCount: warnings.length,
+          masterFile: { name: outFileName, buffer: outBuffer },
+          subFiles: subFilesArchive,
+          syncedToDrive: false
+        };
+
+        await saveRunToIDB(runRecord);
+        await refreshHistoryList();
+        renderResultPanel();
+        showToast(`Generated ${outFileName} (${mergedRows.length} permits, ${totalWorkers} workers)!`, 'success');
+
+        // Auto-sync to Google Drive if Sync URL is configured
+        if (state.syncUrl && state.activeAccount) {
+          pushRunToDrive(runRecord);
+        }
+      } catch (err) {
+        console.error(err);
+        showToast(`Merge failed: ${err.message || err}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>Merge &amp; Generate Master</span>`;
+        lucide.createIcons();
+      }
+    }
+
+    /* =====================================================================
+       4. GOOGLE DRIVE SYNC & EMAIL-APPROVAL API CLIENT
+    ===================================================================== */
+    async function syncFromDrive(silent = false) {
+      if (!state.syncUrl) {
+        updateSyncIndicator(false);
+        return;
+      }
+      try {
+        const res = await fetch(`${state.syncUrl}?action=state`, { method: 'GET' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (data.ok) {
+          if (data.adminEmail) state.adminEmail = data.adminEmail;
+          if (Array.isArray(data.approvedAccounts)) state.approvedAccounts = data.approvedAccounts;
+          if (Array.isArray(data.pendingRequests)) state.pendingRequests = data.pendingRequests;
+          state.syncConnected = true;
+
+          // Merge Drive history items into history view
+          if (Array.isArray(data.history)) {
+            const localRuns = await loadAllRunsFromIDB();
+            const map = new Map();
+            localRuns.forEach(r => map.set(r.dateStr, r));
+            data.history.forEach(dr => {
+              if (!map.has(dr.dateStr)) {
+                map.set(dr.dateStr, { ...dr, fromDriveOnly: true, syncedToDrive: true });
+              } else {
+                map.get(dr.dateStr).syncedToDrive = true;
+                map.get(dr.dateStr).driveMasterId = dr.masterFile ? dr.masterFile.fileId : null;
+              }
+            });
+            state.history = Array.from(map.values()).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+          }
+          saveConfig();
+          updateSyncIndicator(true);
+          renderAllAccountViews();
+          renderHistoryView();
+          if (!silent) showToast('Synced with Google Drive!', 'success');
+        }
+      } catch (err) {
+        updateSyncIndicator(false);
+        if (!silent) showToast('Could not reach Sync URL — running in Local Mode.', 'warning');
+      }
+    }
+
+    async function pushRunToDrive(runRecord) {
+      if (!state.syncUrl) return;
+      try {
+        const payload = {
+          action: 'saveRun',
+          id: runRecord.id,
+          actorEmail: state.activeAccount ? state.activeAccount.email : state.adminEmail,
+          dateStr: runRecord.dateStr,
+          permitCount: runRecord.permitCount,
+          totalWorkers: runRecord.totalWorkers,
+          warningsCount: runRecord.warningsCount,
+          masterFile: {
+            name: runRecord.masterFile.name,
+            base64: arrayBufferToBase64(runRecord.masterFile.buffer)
+          },
+          subFiles: runRecord.subFiles.map(sf => ({
+            slot: sf.slot,
+            name: sf.name,
+            base64: arrayBufferToBase64(sf.buffer)
+          }))
+        };
+        const res = await fetch(state.syncUrl, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (data.ok) {
+          runRecord.syncedToDrive = true;
+          await saveRunToIDB(runRecord);
+          await refreshHistoryList();
+          showToast('Synced Master & Subcontractor files to Google Drive!', 'success');
+        }
+      } catch (err) {
+        showToast('Saved locally; Google Drive upload will retry on next sync.', 'warning');
+      }
+    }
+
+    async function downloadFromDriveById(fileId, fallbackName) {
+      if (!state.syncUrl || !fileId) return;
+      showToast(`Downloading ${fallbackName} from Google Drive...`, 'info');
+      try {
+        const res = await fetch(`${state.syncUrl}?action=download&fileId=${encodeURIComponent(fileId)}`);
+        const data = await res.json();
+        if (data.ok && data.base64) {
+          triggerDownload(base64ToUint8Array(data.base64), data.name || fallbackName);
+        } else {
+          showToast('File not available on Drive.', 'error');
+        }
+      } catch (err) {
+        showToast('Drive download failed. Check Sync URL.', 'error');
+      }
+    }
+
+    async function submitColleagueRequest(name, email) {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = name.trim();
+      if (state.approvedAccounts.some(a => a.email.toLowerCase() === cleanEmail)) {
+        showToast(`${cleanEmail} is already approved — you can sign in directly!`, 'info');
+        showAccountSelectView();
+        return;
+      }
+
+      if (state.syncUrl) {
+        try {
+          const res = await fetch(state.syncUrl, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'requestAccess', name: cleanName, email: cleanEmail })
+          });
+          const data = await res.json();
+          if (data.ok) {
+            if (Array.isArray(data.pendingRequests)) state.pendingRequests = data.pendingRequests;
+            saveConfig();
+            renderAllAccountViews();
+            showToast(`Approval email sent to ${state.adminEmail}!`, 'success');
+            showAccountSelectView();
+            return;
+          }
+        } catch (err) {
+          showToast('Sync URL unreachable — saved request locally for Admin approval.', 'warning');
+        }
+      }
+
+      // Local fallback so user can test approval workflow immediately
+      state.pendingRequests = state.pendingRequests.filter(r => r.email.toLowerCase() !== cleanEmail);
+      state.pendingRequests.push({
+        name: cleanName,
+        email: cleanEmail,
+        token: 'local_' + Date.now(),
+        requestedAt: new Date().toISOString()
+      });
+      saveConfig();
+      renderAllAccountViews();
+      showToast(`Access request logged for ${cleanEmail}. Approve as Admin in Accounts tab (or via email once Sync URL is connected).`, 'info');
+      showAccountSelectView();
+    }
+
+    async function approveColleague(targetEmail) {
+      const emailLower = targetEmail.toLowerCase();
+      const req = state.pendingRequests.find(r => r.email.toLowerCase() === emailLower);
+      if (!req) return;
+
+      if (state.syncUrl) {
+        try {
+          await fetch(state.syncUrl, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'approveInApp', actorEmail: state.adminEmail, targetEmail: emailLower })
+          });
+        } catch (err) {}
+      }
+
+      state.pendingRequests = state.pendingRequests.filter(r => r.email.toLowerCase() !== emailLower);
+      if (!state.approvedAccounts.some(a => a.email.toLowerCase() === emailLower)) {
+        state.approvedAccounts.push({
+          name: req.name,
+          email: req.email,
+          role: 'colleague',
+          approvedAt: new Date().toISOString()
+        });
+      }
+      saveConfig();
+      renderAllAccountViews();
+      showToast(`${req.name} (${req.email}) is now permanently approved!`, 'success');
+    }
+
+    async function revokeColleague(targetEmail) {
+      const emailLower = targetEmail.toLowerCase();
+      if (emailLower === state.adminEmail.toLowerCase()) return;
+
+      if (state.syncUrl) {
+        try {
+          await fetch(state.syncUrl, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'revokeAccount', actorEmail: state.adminEmail, targetEmail: emailLower })
+          });
+        } catch (err) {}
+      }
+
+      state.approvedAccounts = state.approvedAccounts.filter(a => a.email.toLowerCase() !== emailLower);
+      state.pendingRequests = state.pendingRequests.filter(r => r.email.toLowerCase() !== emailLower);
+      if (state.activeAccount && state.activeAccount.email.toLowerCase() === emailLower) {
+        state.activeAccount = state.approvedAccounts[0] || null;
+      }
+      saveConfig();
+      renderAllAccountViews();
+      showToast(`Removed ${targetEmail}.`, 'info');
+    }
+
+    /* =====================================================================
+       5. UI RENDERERS
+    ===================================================================== */
+    function updateSyncIndicator(connected) {
+      const dot = document.getElementById('syncDot');
+      const label = document.getElementById('syncLabel');
+      if (connected) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        label.textContent = 'Drive Synced';
+      } else if (state.syncUrl) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'Sync Ready';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        label.textContent = 'Local Mode';
+      }
+    }
+
+    function syncPreviewSubFilterOptions() {
+      const sel = document.getElementById('previewSubFilter');
+      if (!sel) return;
+      const cur = sel.value || 'ALL';
+      const names = new Set();
+      state.subSlots.forEach(s => { if (s.subName) names.add(s.subName.toUpperCase()); });
+      if (state.lastGenerated && state.lastGenerated.rows) {
+        state.lastGenerated.rows.forEach(r => { if (r.subName) names.add(r.subName.toUpperCase()); });
+      }
+      sel.innerHTML = `<option value="ALL">All Subcontractors</option>` +
+        Array.from(names).map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      if (Array.from(names).includes(cur)) sel.value = cur;
+    }
+
+    function renderSubSlots() {
+      const grid = document.getElementById('subSlotsGrid');
+      grid.innerHTML = '';
+      let count = 0;
+
+      state.subSlots.forEach((slot, idx) => {
+        const file = state.subFiles[slot.id];
+        if (file) count++;
+
+        const card = document.createElement('div');
+        card.className = `rounded-xl border p-2.5 transition-all flex items-center justify-between gap-2 ${
+          file
+            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-brand-400'
+        }`;
+
+        card.innerHTML = `
+          <div class="min-w-0 flex-1 cursor-pointer" data-pick-slot="${slot.id}">
+            <div class="flex items-center gap-1.5">
+              <span class="w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center ${file ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}">${idx + 1}</span>
+              <span class="text-xs font-bold truncate">${escapeHtml(slot.label)}</span>
+            </div>
+            <p class="text-[11px] mt-1 truncate ${file ? 'text-emerald-700 dark:text-emerald-300 font-medium' : 'text-slate-400'}">
+              ${file ? escapeHtml(file.name) : escapeHtml(slot.hint || (slot.keyword + ' .xlsx'))}
+            </p>
+          </div>
+          ${file ? `<button type="button" data-remove-slot="${slot.id}" class="p-1 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : `<button type="button" data-pick-slot="${slot.id}" class="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 shrink-0"><i data-lucide="upload" class="w-3.5 h-3.5"></i></button>`}
+        `;
+        grid.appendChild(card);
+      });
+
+      document.getElementById('subReadyCount').textContent = `${count} / ${state.subSlots.length}`;
+      const hintEl = document.getElementById('subSequenceHint');
+      if (hintEl) hintEl.textContent = state.subSlots.map(s => s.label).join(' → ');
+      syncPreviewSubFilterOptions();
+
+      grid.querySelectorAll('[data-pick-slot]').forEach(el => {
+        el.addEventListener('click', () => {
+          const slotId = el.getAttribute('data-pick-slot');
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = '.xlsx';
+          inp.onchange = async () => {
+            if (inp.files && inp.files[0]) {
+              const f = inp.files[0];
+              state.subFiles[slotId] = { name: f.name, buffer: await f.arrayBuffer(), size: f.size };
+              renderSubSlots();
+            }
+          };
+          inp.click();
+        });
+      });
+
+      grid.querySelectorAll('[data-remove-slot]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          delete state.subFiles[btn.getAttribute('data-remove-slot')];
+          renderSubSlots();
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderResultPanel() {
+      const gen = state.lastGenerated;
+      const section = document.getElementById('resultSection');
+      if (!gen) {
+        section.classList.add('hidden');
+        return;
+      }
+      section.classList.remove('hidden');
+
+      document.getElementById('resultTitle').textContent = gen.fileName;
+      document.getElementById('resultSubtitle').textContent = `Sheet "${gen.dateStr}" merged and archived to 30-day history.`;
+
+      const greenCnt = gen.rows.filter(r => r.area === 'GREEN').length;
+      const brownCnt = gen.rows.filter(r => r.area === 'BROWN').length;
+      const newCnt = gen.rows.filter(r => r.status === 'NEW').length;
+
+      document.getElementById('resultStatsPills').innerHTML = `
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800">${gen.rows.length} Permits</span>
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800">${gen.totalWorkers.toLocaleString()} Workers</span>
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200">${greenCnt} Green</span>
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200">${brownCnt} Brown</span>
+        <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300">${newCnt} NEW</span>
+      `;
+
+      const warnCard = document.getElementById('warningsCard');
+      const warnList = document.getElementById('warningsList');
+      if (gen.warnings.length) {
+        warnCard.classList.remove('hidden');
+        document.getElementById('warningsCountBadge').textContent = gen.warnings.length;
+        warnList.innerHTML = gen.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('');
+      } else {
+        warnCard.classList.add('hidden');
+      }
+
+      renderPreviewTable();
+      lucide.createIcons();
+    }
+
+    function renderPreviewTable() {
+      const gen = state.lastGenerated;
+      if (!gen) return;
+      const q = document.getElementById('previewSearch').value.trim().toLowerCase();
+      const subF = document.getElementById('previewSubFilter').value;
+      const areaF = document.getElementById('previewAreaFilter').value;
+
+      const filtered = gen.rows.map((r, i) => ({ ...r, sno: i + 1 })).filter(r => {
+        if (subF !== 'ALL' && r.subName !== subF) return false;
+        if (areaF !== 'ALL' && r.area !== areaF) return false;
+        if (q) {
+          const hay = `${r.subName} ${r.pnum} ${r.wison} ${r.hseo} ${r.loc} ${r.ptype} ${r.status}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('previewCountLabel').textContent = `Showing ${filtered.length} of ${gen.rows.length}`;
+      const tbody = document.getElementById('previewTableBody');
+      tbody.innerHTML = filtered.map(r => {
+        const typeBadge = r.ptype === 'HWP'
+          ? 'bg-red-600 text-white'
+          : r.ptype === 'CWP'
+            ? 'bg-yellow-300 text-slate-900'
+            : 'bg-sky-400 text-slate-900';
+        const areaBadge = r.area === 'BROWN'
+          ? 'bg-amber-700 text-white'
+          : 'bg-lime-500 text-slate-900';
+        return `
+          <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60">
+            <td class="px-3 py-2 font-semibold text-slate-500">${r.sno}</td>
+            <td class="px-3 py-2"><span class="px-2 py-0.5 rounded font-bold bg-yellow-300 text-slate-900">${escapeHtml(r.subName)}</span></td>
+            <td class="px-3 py-2 font-mono text-[11px]">${escapeHtml(r.pnum)}</td>
+            <td class="px-3 py-2"><span class="px-2 py-0.5 rounded font-bold text-[10px] ${typeBadge}">${escapeHtml(r.ptype)}</span></td>
+            <td class="px-3 py-2"><span class="px-2 py-0.5 rounded font-bold text-[10px] ${areaBadge}">${escapeHtml(r.area)}</span></td>
+            <td class="px-3 py-2 font-bold">${r.workers}</td>
+            <td class="px-3 py-2"><span class="px-2 py-0.5 rounded font-bold text-[10px] bg-amber-100 text-red-600">${escapeHtml(r.status)}</span></td>
+            <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(formatDisplayDate(r.startDt))}</td>
+            <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(formatDisplayDate(r.endDt))}</td>
+            <td class="px-3 py-2 whitespace-pre-line text-[11px]">${escapeHtml(r.wison)}</td>
+            <td class="px-3 py-2 max-w-[200px] truncate" title="${escapeHtml(r.loc)}">${escapeHtml(r.loc)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function refreshHistoryList() {
+      await pruneIDB();
+      const localRuns = await loadAllRunsFromIDB();
+      state.history = localRuns;
+      document.getElementById('historyCountBadge').textContent = state.history.length;
+      const btnLoadLast = document.getElementById('btnLoadLastMaster');
+      if (state.history.length && state.history[0].masterFile && state.history[0].masterFile.buffer) {
+        btnLoadLast.classList.remove('hidden');
+      } else {
+        btnLoadLast.classList.add('hidden');
+      }
+      renderHistoryView();
+    }
+
+    function renderHistoryView() {
+      const q = (document.getElementById('historySearch').value || '').trim().toLowerCase();
+      const items = state.history.filter(h => !q || h.dateStr.toLowerCase().includes(q) || (h.createdBy || '').toLowerCase().includes(q));
+      const empty = document.getElementById('historyEmptyState');
+      const list = document.getElementById('historyList');
+
+      if (!items.length) {
+        empty.classList.remove('hidden');
+        list.innerHTML = '';
+        return;
+      }
+      empty.classList.add('hidden');
+
+      list.innerHTML = items.map(item => `
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-blue-300 flex items-center justify-center font-bold text-xs shrink-0">
+                ${escapeHtml(item.dateStr.slice(0, 5))}
+              </div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h3 class="text-sm font-bold">${escapeHtml(item.masterFile.name)}</h3>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${item.syncedToDrive ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}">
+                    ${item.syncedToDrive ? 'Drive Synced' : 'Saved Locally'}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  ${item.permitCount} permits • ${item.totalWorkers} workers • Saved by ${escapeHtml(item.createdBy || 'Admin')} on ${new Date(item.createdAt).toLocaleString()}
+                </p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" data-dl-master="${item.id}" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Master Excel
+              </button>
+              ${item.masterFile.buffer ? `<button type="button" data-use-master="${item.id}" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">Use as Base</button>` : ''}
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-slate-100 dark:border-slate-800">
+            <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">Subcontractor Files (${(item.subFiles || []).length}):</p>
+            <div class="flex flex-wrap gap-2">
+              ${(item.subFiles || []).map((sf, sIdx) => `
+                <button type="button" data-dl-sub="${item.id}" data-sub-idx="${sIdx}" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/40 hover:text-brand-700 dark:hover:text-blue-300 transition-colors">
+                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                  <span class="font-bold">${escapeHtml(sf.slot)}:</span>
+                  <span class="max-w-[140px] truncate">${escapeHtml(sf.name)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      list.querySelectorAll('[data-dl-master]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const run = state.history.find(h => h.id === btn.getAttribute('data-dl-master'));
+          if (!run) return;
+          if (run.masterFile.buffer) triggerDownload(run.masterFile.buffer, run.masterFile.name);
+          else if (run.masterFile.fileId) downloadFromDriveById(run.masterFile.fileId, run.masterFile.name);
+        });
+      });
+
+      list.querySelectorAll('[data-use-master]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const run = state.history.find(h => h.id === btn.getAttribute('data-use-master'));
+          if (run && run.masterFile.buffer) {
+            await setMasterWorkbook(run.masterFile.name, run.masterFile.buffer);
+            switchView('workspace');
+            showToast(`Loaded ${run.masterFile.name} as base Master Workbook.`, 'success');
+          }
+        });
+      });
+
+      list.querySelectorAll('[data-dl-sub]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const run = state.history.find(h => h.id === btn.getAttribute('data-dl-sub'));
+          const idx = parseInt(btn.getAttribute('data-sub-idx'), 10);
+          if (!run || !run.subFiles || !run.subFiles[idx]) return;
+          const sf = run.subFiles[idx];
+          if (sf.buffer) triggerDownload(sf.buffer, sf.name);
+          else if (sf.fileId) downloadFromDriveById(sf.fileId, sf.name);
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderAllAccountViews() {
+      const active = state.activeAccount;
+      document.getElementById('activeUserAvatar').textContent = active ? active.name.charAt(0).toUpperCase() : 'H';
+      document.getElementById('activeUserLabel').textContent = active ? active.name.split(' ')[0] : 'Sign In';
+      document.getElementById('adminEmailInput').value = state.adminEmail;
+      document.getElementById('syncUrlInput').value = state.syncUrl;
+      document.getElementById('adminEmailDisplay').textContent = state.adminEmail;
+
+      const pBadge = document.getElementById('pendingBadge');
+      if (state.pendingRequests.length) {
+        pBadge.textContent = state.pendingRequests.length;
+        pBadge.classList.remove('hidden');
+      } else {
+        pBadge.classList.add('hidden');
+      }
+
+      // Modal account list
+      const modalList = document.getElementById('modalAccountsList');
+      modalList.innerHTML = state.approvedAccounts.map(acc => {
+        const isCurrent = active && active.email.toLowerCase() === acc.email.toLowerCase();
+        return `
+          <button type="button" data-signin-email="${escapeHtml(acc.email)}" class="w-full flex items-center justify-between gap-3 p-3 rounded-xl border transition-all text-left ${
+            isCurrent
+              ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-900/30'
+              : 'border-slate-200 dark:border-slate-700 hover:border-brand-400 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+          }">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-full bg-brand-600 text-white font-bold text-sm flex items-center justify-center shrink-0">
+                ${escapeHtml(acc.name.charAt(0).toUpperCase())}
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-bold truncate">${escapeHtml(acc.name)}</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(acc.email)}</p>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${acc.role === 'admin' ? 'bg-brand-100 text-brand-700 dark:bg-brand-900 dark:text-blue-200' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200'}">
+              ${isCurrent ? 'Active' : (acc.role === 'admin' ? 'Admin' : 'Approved')}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      modalList.querySelectorAll('[data-signin-email]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const email = btn.getAttribute('data-signin-email');
+          const acc = state.approvedAccounts.find(a => a.email.toLowerCase() === email.toLowerCase());
+          if (acc) {
+            state.activeAccount = acc;
+            saveConfig();
+            renderAllAccountViews();
+            closeAccountModal();
+            showToast(`Signed in as ${acc.name} (${acc.email})`, 'success');
+            if (state.syncUrl) syncFromDrive(true);
+          }
+        });
+      });
+
+      // Approved list in Accounts tab
+      const approvedList = document.getElementById('approvedAccountsList');
+      approvedList.innerHTML = state.approvedAccounts.map(acc => `
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-brand-600 text-white font-bold text-xs flex items-center justify-center shrink-0">${escapeHtml(acc.name.charAt(0).toUpperCase())}</div>
+            <div class="min-w-0">
+              <p class="text-xs font-bold truncate">${escapeHtml(acc.name)}</p>
+              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(acc.email)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${acc.role === 'admin' ? 'bg-brand-100 text-brand-700' : 'bg-emerald-100 text-emerald-700'}">${acc.role === 'admin' ? 'Admin' : 'Approved'}</span>
+            ${acc.role !== 'admin' ? `<button type="button" data-revoke-email="${escapeHtml(acc.email)}" class="text-[11px] font-semibold text-red-600 hover:underline">Revoke</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      approvedList.querySelectorAll('[data-revoke-email]').forEach(btn => {
+        btn.addEventListener('click', () => revokeColleague(btn.getAttribute('data-revoke-email')));
+      });
+
+      // Pending requests list
+      const pendingList = document.getElementById('pendingRequestsList');
+      if (!state.pendingRequests.length) {
+        pendingList.innerHTML = `<p class="text-xs text-slate-500 dark:text-slate-400 italic py-2">No pending approval requests.</p>`;
+      } else {
+        pendingList.innerHTML = state.pendingRequests.map(req => `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/30">
+            <div class="min-w-0">
+              <p class="text-xs font-bold truncate">${escapeHtml(req.name)}</p>
+              <p class="text-[11px] text-amber-800 dark:text-amber-300 truncate">${escapeHtml(req.email)} • Requested ${new Date(req.requestedAt).toLocaleString()}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" data-approve-email="${escapeHtml(req.email)}" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">Approve</button>
+              <button type="button" data-reject-email="${escapeHtml(req.email)}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-red-300 text-red-600 hover:bg-red-50">Reject</button>
+            </div>
+          </div>
+        `).join('');
+
+        pendingList.querySelectorAll('[data-approve-email]').forEach(btn => {
+          btn.addEventListener('click', () => approveColleague(btn.getAttribute('data-approve-email')));
+        });
+        pendingList.querySelectorAll('[data-reject-email]').forEach(btn => {
+          btn.addEventListener('click', () => revokeColleague(btn.getAttribute('data-reject-email')));
+        });
+      }
+    }
+
+    /* =====================================================================
+       6. FILE UPLOAD HANDLERS & NAVIGATION
+    ===================================================================== */
+    async function setMasterWorkbook(name, buffer) {
+      try {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buffer.slice(0));
+        const latestSheet = wb.worksheets[wb.worksheets.length - 1]?.name || 'Unknown';
+        state.masterFile = { name, buffer, sheetCount: wb.worksheets.length, latestSheet };
+        document.getElementById('masterEmptyState').classList.add('hidden');
+        document.getElementById('masterLoadedState').classList.remove('hidden');
+        document.getElementById('masterFileName').textContent = name;
+        document.getElementById('masterFileMeta').textContent = `${wb.worksheets.length} sheets • Latest: ${latestSheet}`;
+        lucide.createIcons();
+      } catch (err) {
+        showToast('Invalid Excel file. Please upload a valid .xlsx Master Workbook.', 'error');
+      }
+    }
+
+    async function handleMultipleSubFiles(fileList) {
+      let matched = 0;
+      for (const f of fileList) {
+        if (!f.name.toLowerCase().endsWith('.xlsx')) continue;
+        const slotId = detectSlotFromFilename(f.name);
+        const buf = await f.arrayBuffer();
+        if (slotId) {
+          state.subFiles[slotId] = { name: f.name, buffer: buf, size: f.size };
+          matched++;
+        } else {
+          const emptySlot = state.subSlots.find(s => !state.subFiles[s.id]);
+          if (emptySlot) {
+            state.subFiles[emptySlot.id] = { name: f.name, buffer: buf, size: f.size };
+            matched++;
+          }
+        }
+      }
+      renderSubSlots();
+      if (matched) showToast(`Loaded ${matched} subcontractor file(s).`, 'success');
+    }
+
+    function switchView(view) {
+      ['Workspace', 'History', 'Access'].forEach(v => {
+        const isActive = v.toLowerCase() === view;
+        document.getElementById(`view${v}`).classList.toggle('hidden', !isActive);
+        const deskBtn = document.getElementById(`nav${v}`);
+        const mobBtn = document.getElementById(`mobNav${v}`);
+        if (isActive) {
+          deskBtn.className = 'nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-sm flex items-center gap-1.5';
+          mobBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold bg-brand-50 dark:bg-brand-900/40 text-brand-600 dark:text-brand-100';
+        } else {
+          deskBtn.className = 'nav-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5';
+          mobBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300';
+        }
+      });
+    }
+
+    function openAccountModal(showAddForm = false) {
+      document.getElementById('accountModal').classList.remove('hidden');
+      if (showAddForm) {
+        document.getElementById('accountSelectView').classList.add('hidden');
+        document.getElementById('addAccountView').classList.remove('hidden');
+      } else {
+        showAccountSelectView();
+      }
+      lucide.createIcons();
+    }
+
+    function closeAccountModal() {
+      document.getElementById('accountModal').classList.add('hidden');
+    }
+
+    function showAccountSelectView() {
+      document.getElementById('addAccountView').classList.add('hidden');
+      document.getElementById('accountSelectView').classList.remove('hidden');
+    }
+
+    function openSetupModal() {
+      document.getElementById('appsScriptCodeBlock').textContent = APPS_SCRIPT_CODE;
+      document.getElementById('setupModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeSetupModal() {
+      document.getElementById('setupModal').classList.add('hidden');
+    }
+
+    function openManageSubsModal() {
+      renderManageSubsList();
+      document.getElementById('manageSubsModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeManageSubsModal() {
+      document.getElementById('manageSubsModal').classList.add('hidden');
+    }
+
+    function renderManageSubsList() {
+      const container = document.getElementById('manageSubsList');
+      container.innerHTML = state.subSlots.map((slot, idx) => `
+        <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 flex flex-col sm:flex-row sm:items-center gap-2">
+          <span class="w-6 h-6 rounded-full bg-brand-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1">
+            <input type="text" data-edit-field="label" data-slot-idx="${idx}" value="${escapeHtml(slot.label)}" title="Slot Label" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold" />
+            <input type="text" data-edit-field="subName" data-slot-idx="${idx}" value="${escapeHtml(slot.subName)}" title="Master SUB-CONTRACTOR Name" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 uppercase" />
+            <input type="text" data-edit-field="keyword" data-slot-idx="${idx}" value="${escapeHtml(slot.keyword)}" title="Filename Auto-Match Keyword" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 uppercase" />
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
+            <button type="button" data-move-down="${idx}" ${idx === state.subSlots.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+            <button type="button" data-del-slot="${idx}" class="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      `).join('');
+
+      container.querySelectorAll('[data-edit-field]').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const i = parseInt(inp.getAttribute('data-slot-idx'), 10);
+          const field = inp.getAttribute('data-edit-field');
+          const val = field === 'label' ? inp.value.trim() : inp.value.trim().toUpperCase();
+          if (val) {
+            state.subSlots[i][field] = val;
+            saveConfig();
+            renderSubSlots();
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-move-up]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = parseInt(btn.getAttribute('data-move-up'), 10);
+          if (i > 0) {
+            [state.subSlots[i - 1], state.subSlots[i]] = [state.subSlots[i], state.subSlots[i - 1]];
+            saveConfig();
+            renderManageSubsList();
+            renderSubSlots();
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-move-down]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = parseInt(btn.getAttribute('data-move-down'), 10);
+          if (i < state.subSlots.length - 1) {
+            [state.subSlots[i + 1], state.subSlots[i]] = [state.subSlots[i], state.subSlots[i + 1]];
+            saveConfig();
+            renderManageSubsList();
+            renderSubSlots();
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-del-slot]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.subSlots.length <= 1) {
+            showToast('At least one subcontractor slot is required.', 'warning');
+            return;
+          }
+          const i = parseInt(btn.getAttribute('data-del-slot'), 10);
+          const removed = state.subSlots.splice(i, 1)[0];
+          if (removed) delete state.subFiles[removed.id];
+          saveConfig();
+          renderManageSubsList();
+          renderSubSlots();
+        });
+      });
+
+      lucide.createIcons();
+    }
+
+    /* =====================================================================
+       7. INITIALIZATION & EVENT WIRING
+    ===================================================================== */
+    async function initApp() {
+      loadConfig();
+
+      // Default date to today
+      const now = new Date();
+      const isoToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const dateInput = document.getElementById('targetDateInput');
+      dateInput.value = isoToday;
+      document.getElementById('formattedDateChip').textContent = formatDateDDMMYYYY(isoToday);
+      dateInput.addEventListener('change', () => {
+        if (dateInput.value) document.getElementById('formattedDateChip').textContent = formatDateDDMMYYYY(dateInput.value);
+      });
+
+      // Nav buttons
+      ['workspace', 'history', 'access'].forEach(v => {
+        const cap = v.charAt(0).toUpperCase() + v.slice(1);
+        document.getElementById(`nav${cap}`).addEventListener('click', () => switchView(v));
+        document.getElementById(`mobNav${cap}`).addEventListener('click', () => switchView(v));
+      });
+
+      // Theme toggle
+      document.getElementById('btnThemeToggle').addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+
+      // Master upload & drag-drop
+      const masterZone = document.getElementById('masterDropZone');
+      const masterInput = document.getElementById('masterFileInput');
+      masterZone.addEventListener('click', (e) => {
+        if (e.target.closest('#btnClearMaster')) return;
+        masterInput.click();
+      });
+      masterInput.addEventListener('change', async () => {
+        if (masterInput.files && masterInput.files[0]) {
+          const f = masterInput.files[0];
+          await setMasterWorkbook(f.name, await f.arrayBuffer());
+        }
+      });
+      ['dragover', 'dragenter'].forEach(ev => masterZone.addEventListener(ev, e => { e.preventDefault(); masterZone.classList.add('drop-active'); }));
+      ['dragleave', 'drop'].forEach(ev => masterZone.addEventListener(ev, e => { e.preventDefault(); masterZone.classList.remove('drop-active'); }));
+      masterZone.addEventListener('drop', async e => {
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) await setMasterWorkbook(f.name, await f.arrayBuffer());
+      });
+      document.getElementById('btnClearMaster').addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.masterFile = null;
+        masterInput.value = '';
+        document.getElementById('masterEmptyState').classList.remove('hidden');
+        document.getElementById('masterLoadedState').classList.add('hidden');
+      });
+      document.getElementById('btnLoadLastMaster').addEventListener('click', async () => {
+        if (state.history.length && state.history[0].masterFile.buffer) {
+          await setMasterWorkbook(state.history[0].masterFile.name, state.history[0].masterFile.buffer);
+          showToast(`Loaded ${state.history[0].masterFile.name}`, 'success');
+        }
+      });
+
+      // Multi subcontractor upload & drag-drop
+      const multiSubInput = document.getElementById('multiSubInput');
+      document.getElementById('btnAddSubFiles').addEventListener('click', () => multiSubInput.click());
+      multiSubInput.addEventListener('change', async () => {
+        if (multiSubInput.files.length) await handleMultipleSubFiles(multiSubInput.files);
+        multiSubInput.value = '';
+      });
+      const subZone = document.getElementById('subDropZone');
+      ['dragover', 'dragenter'].forEach(ev => subZone.addEventListener(ev, e => { e.preventDefault(); subZone.classList.add('drop-active'); }));
+      ['dragleave', 'drop'].forEach(ev => subZone.addEventListener(ev, e => { e.preventDefault(); subZone.classList.remove('drop-active'); }));
+      subZone.addEventListener('drop', async e => {
+        if (e.dataTransfer.files && e.dataTransfer.files.length) await handleMultipleSubFiles(e.dataTransfer.files);
+      });
+      document.getElementById('btnClearSubs').addEventListener('click', () => {
+        state.subFiles = {};
+        renderSubSlots();
+      });
+
+      // Merge & Download
+      document.getElementById('btnGenerateMaster').addEventListener('click', () => runMergeEngine(false));
+
+      // Missing Subcontractor Confirmation Modal
+      document.getElementById('btnCloseMissingSubsModal').addEventListener('click', () => document.getElementById('missingSubsModal').classList.add('hidden'));
+      document.getElementById('btnCancelMissingSubs').addEventListener('click', () => document.getElementById('missingSubsModal').classList.add('hidden'));
+      document.getElementById('btnConfirmMissingSubs').addEventListener('click', () => {
+        document.getElementById('missingSubsModal').classList.add('hidden');
+        runMergeEngine(true);
+      });
+
+      // Manage Subcontractors Modal
+      document.getElementById('btnManageSubs').addEventListener('click', openManageSubsModal);
+      document.getElementById('btnCloseManageSubs').addEventListener('click', closeManageSubsModal);
+      document.getElementById('btnResetDefaultSubs').addEventListener('click', () => {
+        state.subSlots = JSON.parse(JSON.stringify(DEFAULT_SUB_SLOTS));
+        saveConfig();
+        renderManageSubsList();
+        renderSubSlots();
+        showToast('Restored default 6 subcontractor slots.', 'info');
+      });
+      document.getElementById('addSubSlotForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const label = document.getElementById('newSubLabel').value.trim();
+        const subName = document.getElementById('newSubMasterName').value.trim().toUpperCase();
+        const keyword = document.getElementById('newSubKeyword').value.trim().toUpperCase();
+        if (!label || !subName || !keyword) return;
+        state.subSlots.push({
+          id: 'sub_' + Date.now(),
+          label,
+          subName,
+          keyword,
+          hint: `${keyword} .xlsx`
+        });
+        saveConfig();
+        document.getElementById('addSubSlotForm').reset();
+        renderManageSubsList();
+        renderSubSlots();
+        showToast(`Added subcontractor slot: ${label}`, 'success');
+      });
+      document.getElementById('btnDownloadMaster').addEventListener('click', () => {
+        if (state.lastGenerated) triggerDownload(state.lastGenerated.buffer, state.lastGenerated.fileName);
+      });
+      document.getElementById('btnCopyWarnings').addEventListener('click', () => {
+        if (state.lastGenerated && state.lastGenerated.warnings.length) {
+          copyText(state.lastGenerated.warnings.map(w => '• ' + w).join('\n'), 'Warnings copied to clipboard!');
+        }
+      });
+
+      // Preview filters
+      document.getElementById('previewSearch').addEventListener('input', renderPreviewTable);
+      document.getElementById('previewSubFilter').addEventListener('change', renderPreviewTable);
+      document.getElementById('previewAreaFilter').addEventListener('change', renderPreviewTable);
+
+      // History filters
+      document.getElementById('historySearch').addEventListener('input', renderHistoryView);
+      document.getElementById('btnPruneHistory').addEventListener('click', async () => {
+        await refreshHistoryList();
+        if (state.syncUrl) await syncFromDrive(false);
+        else showToast('30-day local archive refreshed.', 'info');
+      });
+
+      // Account Modal controls
+      document.getElementById('btnOpenAccountModal').addEventListener('click', () => openAccountModal(false));
+      document.getElementById('btnCloseAccountModal').addEventListener('click', closeAccountModal);
+      document.getElementById('btnShowAddAccountForm').addEventListener('click', () => openAccountModal(true));
+      document.getElementById('btnBackToAccounts').addEventListener('click', showAccountSelectView);
+      document.getElementById('btnOpenAddAccountFromTab').addEventListener('click', () => openAccountModal(true));
+      document.getElementById('addAccountForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('colleagueNameInput').value;
+        const email = document.getElementById('colleagueEmailInput').value;
+        await submitColleagueRequest(name, email);
+        document.getElementById('addAccountForm').reset();
+      });
+
+      // Sync & Setup Modal controls
+      document.getElementById('btnSyncNow').addEventListener('click', () => {
+        if (state.syncUrl) syncFromDrive(false);
+        else switchView('access');
+      });
+      document.getElementById('btnSaveSyncConfig').addEventListener('click', async () => {
+        const newAdmin = document.getElementById('adminEmailInput').value.trim().toLowerCase();
+        const newUrl = document.getElementById('syncUrlInput').value.trim();
+        if (newAdmin) {
+          state.adminEmail = newAdmin;
+          const adm = state.approvedAccounts.find(a => a.role === 'admin');
+          if (adm) adm.email = newAdmin;
+        }
+        state.syncUrl = newUrl;
+        saveConfig();
+        renderAllAccountViews();
+        if (newUrl) await syncFromDrive(false);
+        else {
+          updateSyncIndicator(false);
+          showToast('Saved Admin email (Local Mode).', 'success');
+        }
+      });
+      document.getElementById('btnCopyInviteLink').addEventListener('click', () => {
+        const base = window.location.href.split('?')[0];
+        const link = state.syncUrl ? `${base}?syncUrl=${encodeURIComponent(state.syncUrl)}` : base;
+        copyText(link, 'Colleague invite link copied!');
+      });
+
+      document.getElementById('btnOpenSetup').addEventListener('click', openSetupModal);
+      document.getElementById('btnOpenSetupFromSync').addEventListener('click', openSetupModal);
+      document.getElementById('btnCloseSetupModal').addEventListener('click', closeSetupModal);
+      document.getElementById('btnCopyAppsScript').addEventListener('click', () => copyText(APPS_SCRIPT_CODE, 'Code.gs copied to clipboard!'));
+      document.getElementById('btnDownloadAppsScript').addEventListener('click', () => {
+        const blob = new Blob([APPS_SCRIPT_CODE], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Code.gs';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      renderSubSlots();
+      renderAllAccountViews();
+      await refreshHistoryList();
+      updateSyncIndicator(false);
+      if (state.syncUrl) await syncFromDrive(true);
+
+      // Show Sign-In popup on first load if no account is selected yet
+      if (!state.activeAccount) {
+        openAccountModal(false);
+      }
+
+      lucide.createIcons();
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
