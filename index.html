@@ -10,6 +10,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <!-- ==================== MISSING SUBCONTRACTOR CONFIRMATION MODAL ==================== -->
   <div id="missingSubsModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full shadow-2xl overflow-hidden">
@@ -1289,6 +1290,315 @@ function pruneOldDriveFiles() {
       return null;
     }
 
+    function xmlEscape(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;')
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+    }
+
+    function dateToExcelSerial(dt) {
+      if (!(dt instanceof Date) || isNaN(dt.getTime())) return null;
+      const utc = Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate());
+      const epoch = Date.UTC(1899, 11, 30);
+      return Math.round((utc - epoch) / 86400000);
+    }
+
+    function colIndexToLetter(c) {
+      let s = '';
+      while (c > 0) {
+        const rem = (c - 1) % 26;
+        s = String.fromCharCode(65 + rem) + s;
+        c = Math.floor((c - 1) / 26);
+      }
+      return s;
+    }
+
+    async function buildMasterWorkbookNativeOOXML(masterBuffer, targetDateStr, mergedRows, totalWorkers) {
+      const zip = await JSZip.loadAsync(masterBuffer.slice(0));
+
+      let wbXml = await zip.file('xl/workbook.xml').async('string');
+      let relsXml = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+      let ctXml = await zip.file('[Content_Types].xml').async('string');
+
+      // Remove calcChain.xml so Microsoft Excel recalculates formulas cleanly with zero repair warnings
+      if (zip.file('xl/calcChain.xml')) {
+        zip.remove('xl/calcChain.xml');
+        ctXml = ctXml.replace(/<Override[^>]*PartName="\/xl\/calcChain\.xml"[^>]*\/>/g, '');
+        relsXml = relsXml.replace(/<Relationship[^>]*Target="calcChain\.xml"[^>]*\/>/g, '');
+      }
+
+      // Parse existing <sheet .../> entries from xl/workbook.xml
+      const sheetRegex = /<sheet\b[^>]*\/>/g;
+      const sheetTags = wbXml.match(sheetRegex) || [];
+      if (!sheetTags.length) throw new Error('No worksheets found in Master workbook XML.');
+
+      const parsedSheets = sheetTags.map((tag, idx) => {
+        const name = (tag.match(/name="([^"]+)"/) || [])[1] || '';
+        const sheetId = parseInt((tag.match(/sheetId="(\d+)"/) || [])[1] || '0', 10);
+        const rId = (tag.match(/r:id="([^"]+)"/) || [])[1] || '';
+        return { tag, idx, name, sheetId, rId };
+      });
+
+      // Find template sheet (latest sheet that is NOT targetDateStr)
+      const existingSameDate = parsedSheets.find(s => s.name.trim() === targetDateStr);
+      const templateSheet = [...parsedSheets].reverse().find(s => s.name.trim() !== targetDateStr) || parsedSheets[parsedSheets.length - 1];
+
+      // Resolve template sheet file path from workbook.xml.rels
+      const getRelTarget = (rId) => {
+        const m = relsXml.match(new RegExp(`<Relationship[^>]*Id="${rId}"[^>]*Target="([^"]+)"`));
+        return m ? m[1] : null;
+      };
+      const normalizeXlPath = (target) => {
+        const t = target.replace(/^\/+/, '');
+        return t.startsWith('xl/') ? t : 'xl/' + t;
+      };
+
+      const tplTarget = getRelTarget(templateSheet.rId);
+      if (!tplTarget) throw new Error('Could not resolve previous worksheet relationship.');
+      const tplPath = normalizeXlPath(tplTarget);
+      let tplXml = await zip.file(tplPath).async('string');
+
+      // Extract exact native style indices (s="...") from Row 6 and the Total row of the template sheet
+      const extractRowStyles = (xml, rowNum) => {
+        const rm = xml.match(new RegExp(`<row\\b[^>]*\\br="${rowNum}"[^>]*>([\\s\\S]*?)<\\/row>`));
+        const map = {};
+        if (!rm) return map;
+        const cellRe = /<c\b([^>]*)>/g;
+        let cm;
+        while ((cm = cellRe.exec(rm[1])) !== null) {
+          const attrs = cm[1];
+          const ref = (attrs.match(/\br="([A-Z]+)\d+"/) || [])[1];
+          const st = (attrs.match(/\bs="(\d+)"/) || [])[1];
+          if (ref && st) map[ref] = st;
+        }
+        return map;
+      };
+
+      const dataRowStyles = extractRowStyles(tplXml, 6);
+      // Find template Total row number (last row in template sheetData)
+      const allRowNums = [...tplXml.matchAll(/<row\b[^>]*\br="(\d+)"/g)].map(m => parseInt(m[1], 10));
+      const tplTotalRowNum = allRowNums.length ? Math.max(...allRowNums) : 94;
+      const totalRowStyles = extractRowStyles(tplXml, tplTotalRowNum);
+
+      // Keep Rows 1..5 verbatim from template sheetData, updating A3 to Date : DD-MM-YYYY
+      const sheetDataMatch = tplXml.match(/<sheetData>([\s\S]*?)<\/sheetData>/);
+      if (!sheetDataMatch) throw new Error('Template worksheet missing <sheetData>.');
+      const headerRowsXml = [];
+      const rowBlockRe = /<row\b[^>]*\br="(\d+)"[^>]*>[\s\S]*?<\/row>/g;
+      let rb;
+      while ((rb = rowBlockRe.exec(sheetDataMatch[1])) !== null) {
+        const rNum = parseInt(rb[1], 10);
+        if (rNum >= 1 && rNum <= 5) {
+          let rowXml = rb[0];
+          if (rNum === 3) {
+            // Update cell A3 cleanly using inlineStr while preserving its style attribute
+            const a3Style = (rowXml.match(/<c\b[^>]*\br="A3"[^>]*\bs="(\d+)"/) || [])[1];
+            const styleAttr = a3Style ? ` s="${a3Style}"` : '';
+            const newA3 = `<c r="A3"${styleAttr} t="inlineStr"><is><t>Date : ${xmlEscape(targetDateStr)}</t></is></c>`;
+            rowXml = rowXml.replace(/<c\b[^>]*\br="A3"[^>]*(?:\/>|>[\s\S]*?<\/c>)/, newA3);
+          }
+          headerRowsXml.push(rowXml);
+        }
+      }
+
+      // Build new data rows (Row 6 .. 6 + N - 1) using inlineStr + numeric values + exact native style indices
+      const startRow = 6;
+      const dataRowsXml = [];
+      mergedRows.forEach((item, idx) => {
+        const r = startRow + idx;
+        const vals = [
+          idx + 1,
+          item.subName,
+          item.wison,
+          item.hseo,
+          item.pa,
+          item.jp,
+          item.aa,
+          item.pi,
+          item.apLs,
+          item.scaff,
+          item.loc,
+          item.workers,
+          item.area,
+          item.equip,
+          item.ptype,
+          item.pnum,
+          item.jobDesc,
+          item.status,
+          item.startDt,
+          item.endDt
+        ];
+        const cells = [];
+        for (let c = 1; c <= 20; c++) {
+          const colLet = colIndexToLetter(c);
+          const ref = `${colLet}${r}`;
+          const st = dataRowStyles[colLet] || dataRowStyles['A'] || '';
+          const stAttr = st ? ` s="${st}"` : '';
+          const val = vals[c - 1];
+
+          if (c === 19 || c === 20) {
+            const serial = dateToExcelSerial(val);
+            if (serial !== null) {
+              cells.push(`<c r="${ref}"${stAttr}><v>${serial}</v></c>`);
+            } else if (val !== null && val !== undefined && String(val).trim() !== '') {
+              cells.push(`<c r="${ref}"${stAttr} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(val)}</t></is></c>`);
+            } else {
+              cells.push(`<c r="${ref}"${stAttr}/>`);
+            }
+          } else if (typeof val === 'number' && !isNaN(val)) {
+            cells.push(`<c r="${ref}"${stAttr}><v>${val}</v></c>`);
+          } else if (val !== null && val !== undefined && String(val) !== '') {
+            cells.push(`<c r="${ref}"${stAttr} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(val)}</t></is></c>`);
+          } else {
+            cells.push(`<c r="${ref}"${stAttr}/>`);
+          }
+        }
+        dataRowsXml.push(`<row r="${r}" spans="1:20" ht="66" customHeight="1">${cells.join('')}</row>`);
+      });
+
+      // Build Total Row
+      const lastDataRow = startRow + mergedRows.length - 1;
+      const totalRowNum = lastDataRow + 1;
+      const totalCells = [];
+      for (let c = 1; c <= 20; c++) {
+        const colLet = colIndexToLetter(c);
+        const ref = `${colLet}${totalRowNum}`;
+        const st = totalRowStyles[colLet] || dataRowStyles[colLet] || '';
+        const stAttr = st ? ` s="${st}"` : '';
+        if (c === 1) {
+          totalCells.push(`<c r="${ref}"${stAttr} t="inlineStr"><is><t>Total</t></is></c>`);
+        } else if (c === 12) {
+          totalCells.push(`<c r="${ref}"${stAttr}><f>SUM(L${startRow}:L${lastDataRow})</f><v>${totalWorkers}</v></c>`);
+        } else {
+          totalCells.push(`<c r="${ref}"${stAttr}/>`);
+        }
+      }
+      const totalRowXml = `<row r="${totalRowNum}" spans="1:20" ht="27" customHeight="1">${totalCells.join('')}</row>`;
+
+      // Assemble new sheet XML from template sheet XML
+      let newSheetXml = tplXml;
+      newSheetXml = newSheetXml.replace(
+        /<dimension\b[^>]*\/>/,
+        `<dimension ref="A1:T${totalRowNum}"/>`
+      );
+      // Clear tabSelected="1" on template if needed, keep clean sheetView
+      newSheetXml = newSheetXml.replace(
+        /<sheetData>[\s\S]*?<\/sheetData>/,
+        () => `<sheetData>${headerRowsXml.join('')}${dataRowsXml.join('')}${totalRowXml}</sheetData>`
+      );
+
+      // Update <mergeCells>: keep header merges (rows 1..4) and replace Total row merges
+      const mergesXml = [
+        '<mergeCell ref="A1:B2"/>',
+        '<mergeCell ref="C1:S1"/>',
+        '<mergeCell ref="C2:S2"/>',
+        '<mergeCell ref="T1:T2"/>',
+        '<mergeCell ref="A3:T3"/>',
+        '<mergeCell ref="A4:T4"/>',
+        `<mergeCell ref="B${totalRowNum}:K${totalRowNum}"/>`,
+        `<mergeCell ref="M${totalRowNum}:T${totalRowNum}"/>`
+      ];
+      newSheetXml = newSheetXml.replace(
+        /<mergeCells\b[^>]*>[\s\S]*?<\/mergeCells>/,
+        `<mergeCells count="${mergesXml.length}">${mergesXml.join('')}</mergeCells>`
+      );
+
+      // Update <conditionalFormatting sqref="..."> ranges dynamically to 6:lastDataRow!
+      newSheetXml = newSheetXml.replace(
+        /(<conditionalFormatting\b[^>]*\bsqref=")([A-Z]+)6:\2\d+(")/g,
+        `$1$2${startRow}:$2${lastDataRow}$3`
+      );
+
+      if (existingSameDate) {
+        // Overwrite existing sheet XML for the same date in place
+        const existingPath = normalizeXlPath(getRelTarget(existingSameDate.rId));
+        zip.file(existingPath, newSheetXml);
+      } else {
+        // Allocate new unique sheet number, sheetId, and rId
+        const existingSheetNums = Object.keys(zip.files)
+          .map(fn => (fn.match(/^xl\/worksheets\/sheet(\d+)\.xml$/) || [])[1])
+          .filter(Boolean)
+          .map(Number);
+        const newSheetNum = (existingSheetNums.length ? Math.max(...existingSheetNums) : 0) + 1;
+        const newSheetFile = `sheet${newSheetNum}.xml`;
+        const newSheetPath = `xl/worksheets/${newSheetFile}`;
+
+        const maxSheetId = Math.max(...parsedSheets.map(s => s.sheetId), 0);
+        const newSheetId = maxSheetId + 1;
+
+        const existingRIds = [...relsXml.matchAll(/Id="rId(\d+)"/g)].map(m => parseInt(m[1], 10));
+        const newRId = `rId${(existingRIds.length ? Math.max(...existingRIds) : 0) + 1}`;
+
+        // Write new sheet XML
+        zip.file(newSheetPath, newSheetXml);
+
+        // Clone sheet .rels AND drawing part (so logos appear on the new sheet with its own drawing XML!)
+        const tplFile = tplPath.split('/').pop();
+        const tplRelsPath = `xl/worksheets/_rels/${tplFile}.rels`;
+        if (zip.file(tplRelsPath)) {
+          let newSheetRels = await zip.file(tplRelsPath).async('string');
+          const drawMatch = newSheetRels.match(/Target="\.\.\/drawings\/(drawing\d+\.xml)"/);
+          if (drawMatch) {
+            const oldDrawName = drawMatch[1];
+            const oldDrawPath = `xl/drawings/${oldDrawName}`;
+            if (zip.file(oldDrawPath)) {
+              const existingDrawNums = Object.keys(zip.files)
+                .map(fn => (fn.match(/^xl\/drawings\/drawing(\d+)\.xml$/) || [])[1])
+                .filter(Boolean)
+                .map(Number);
+              const newDrawNum = (existingDrawNums.length ? Math.max(...existingDrawNums) : 0) + 1;
+              const newDrawName = `drawing${newDrawNum}.xml`;
+              const newDrawPath = `xl/drawings/${newDrawName}`;
+
+              zip.file(newDrawPath, await zip.file(oldDrawPath).async('string'));
+              const oldDrawRels = `xl/drawings/_rels/${oldDrawName}.rels`;
+              if (zip.file(oldDrawRels)) {
+                zip.file(`xl/drawings/_rels/${newDrawName}.rels`, await zip.file(oldDrawRels).async('string'));
+              }
+              newSheetRels = newSheetRels.replace(`../drawings/${oldDrawName}`, `../drawings/${newDrawName}`);
+              ctXml = ctXml.replace(
+                '</Types>',
+                `<Override PartName="/xl/drawings/${newDrawName}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`
+              );
+            }
+          }
+          zip.file(`xl/worksheets/_rels/${newSheetFile}.rels`, newSheetRels);
+        }
+
+        // Register new worksheet in [Content_Types].xml, xl/_rels/workbook.xml.rels, and xl/workbook.xml
+        ctXml = ctXml.replace(
+          '</Types>',
+          `<Override PartName="/xl/worksheets/${newSheetFile}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`
+        );
+        relsXml = relsXml.replace(
+          '</Relationships>',
+          `<Relationship Id="${newRId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/${newSheetFile}"/></Relationships>`
+        );
+        wbXml = wbXml.replace(
+          '</sheets>',
+          `<sheet name="${xmlEscape(targetDateStr)}" sheetId="${newSheetId}" r:id="${newRId}"/></sheets>`
+        );
+
+        // Set activeTab to the new sheet in workbookView
+        const newTabIdx = parsedSheets.length;
+        if (/activeTab="\d+"/.test(wbXml)) {
+          wbXml = wbXml.replace(/activeTab="\d+"/, `activeTab="${newTabIdx}"`);
+        } else {
+          wbXml = wbXml.replace(/<workbookView\b/, `<workbookView activeTab="${newTabIdx}"`);
+        }
+      }
+
+      zip.file('xl/workbook.xml', wbXml);
+      zip.file('xl/_rels/workbook.xml.rels', relsXml);
+      zip.file('[Content_Types].xml', ctXml);
+
+      return await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
+    }
+
     async function runMergeEngine(confirmedMissing = false) {
       const isoDate = document.getElementById('targetDateInput').value;
       if (!isoDate) {
@@ -1543,209 +1853,13 @@ function pruneOldDriveFiles() {
           throw new Error('No active permits found in the uploaded subcontractor files.');
         }
 
-        // 3. Create (or replace) targetDateStr worksheet inside Master Workbook
-        const existingTarget = masterWb.getWorksheet(targetDateStr);
-        if (existingTarget) masterWb.removeWorksheet(existingTarget.id);
-
-        const newWs = masterWb.addWorksheet(targetDateStr, {
-          views: [{ showGridLines: true }],
-          pageSetup: { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
-        });
-
-        // Copy column widths from previous sheet
-        for (let c = 1; c <= 20; c++) {
-          const prevCol = prevWs.getColumn(c);
-          newWs.getColumn(c).width = prevCol.width || 15;
-        }
-
-        // Copy header rows 1..5 (values, styles, heights)
-        for (let r = 1; r <= 5; r++) {
-          const srcRow = prevWs.getRow(r);
-          const dstRow = newWs.getRow(r);
-          dstRow.height = srcRow.height || (r === 3 ? 19.5 : 39.95);
-          for (let c = 1; c <= 20; c++) {
-            const sc = srcRow.getCell(c);
-            const dc = dstRow.getCell(c);
-            dc.value = sc.value;
-            if (sc.style) dc.style = JSON.parse(JSON.stringify(sc.style));
-          }
-        }
-
-        // Copy header merges (rows 1..4)
-        newWs.mergeCells('A1:B2');
-        newWs.mergeCells('C1:S1');
-        newWs.mergeCells('C2:S2');
-        newWs.mergeCells('T1:T2');
-        newWs.mergeCells('A3:T3');
-        newWs.mergeCells('A4:T4');
-        newWs.getCell('A3').value = `Date : ${targetDateStr}`;
-
-        // Clone embedded logos from prevWs to newWs
-        try {
-          const imgs = prevWs.getImages();
-          imgs.forEach(img => {
-            newWs.addImage(img.imageId, img.range);
-          });
-        } catch (err) {}
-
-        // Shared Borders & Styles
-        const medBorder = {
-          top: { style: 'medium', color: { argb: 'FF000000' } },
-          left: { style: 'medium', color: { argb: 'FF000000' } },
-          bottom: { style: 'medium', color: { argb: 'FF000000' } },
-          right: { style: 'medium', color: { argb: 'FF000000' } }
-        };
-        const centerWrap = { horizontal: 'center', vertical: 'center', wrapText: true };
-
-        // Write merged data rows (Row 6 .. 6 + N - 1)
-        const startRow = 6;
-        let totalWorkers = 0;
-
-        mergedRows.forEach((item, idx) => {
-          const r = startRow + idx;
-          totalWorkers += Number(item.workers) || 0;
-          const row = newWs.getRow(r);
-          row.height = 66;
-
-          const rowArr = [
-            idx + 1,
-            item.subName,
-            item.wison,
-            item.hseo,
-            item.pa,
-            item.jp,
-            item.aa,
-            item.pi,
-            item.apLs,
-            item.scaff,
-            item.loc,
-            item.workers,
-            item.area,
-            item.equip,
-            item.ptype,
-            item.pnum,
-            item.jobDesc,
-            item.status,
-            item.startDt,
-            item.endDt
-          ];
-
-          for (let c = 1; c <= 20; c++) {
-            const cell = row.getCell(c);
-            cell.value = rowArr[c - 1];
-            cell.alignment = centerWrap;
-            cell.border = medBorder;
-            cell.font = { name: 'Arial', size: 10, bold: false, color: { argb: 'FF000000' } };
-
-            // Exact user design from 07-12-2026:
-            // Col 2 (B - SUB-CONTRACTOR): Solid Yellow #FFFF00
-            if (c === 2) {
-              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
-            }
-            // Col 18 (R - NEW / REVALIDATION): Light Cream #FFFFCC + Bold Red #FF0000
-            if (c === 18) {
-              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFCC' } };
-              cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFF0000' } };
-            }
-            if (c === 19 || c === 20) {
-              cell.numFmt = 'd-mmm-yy';
-            } else if (c === 16 && typeof rowArr[c - 1] === 'number') {
-              cell.numFmt = '0';
-            }
-          }
-        });
-
-        // Total Row
-        const lastDataRow = startRow + mergedRows.length - 1;
-        const totalRowNum = lastDataRow + 1;
-        const totalRow = newWs.getRow(totalRowNum);
-        totalRow.height = 27;
-
-        for (let c = 1; c <= 20; c++) {
-          const tc = totalRow.getCell(c);
-          tc.border = medBorder;
-          tc.alignment = { horizontal: 'center', vertical: 'center' };
-          tc.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FF000000' } };
-        }
-        totalRow.getCell(1).value = 'Total';
-        totalRow.getCell(12).value = { formula: `SUM(L${startRow}:L${lastDataRow})`, result: totalWorkers };
-        newWs.mergeCells(`B${totalRowNum}:K${totalRowNum}`);
-        newWs.mergeCells(`M${totalRowNum}:T${totalRowNum}`);
-
-        // 4. Add Exact Conditional Formatting Rules (Columns M, O, P, T)
-        newWs.addConditionalFormatting({
-          ref: `M${startRow}:M${lastDataRow}`,
-          rules: [
-            {
-              type: 'containsText',
-              operator: 'containsText',
-              text: 'GREEN',
-              priority: 1,
-              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FF92D050' } } }
-            },
-            {
-              type: 'containsText',
-              operator: 'containsText',
-              text: 'BROWN',
-              priority: 2,
-              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFC65911' } }, font: { color: { argb: 'FFFFFFFF' }, bold: true } }
-            }
-          ]
-        });
-
-        newWs.addConditionalFormatting({
-          ref: `O${startRow}:O${lastDataRow}`,
-          rules: [
-            {
-              type: 'containsText',
-              operator: 'containsText',
-              text: 'HWP',
-              priority: 3,
-              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFF0000' } }, font: { color: { argb: 'FFFFFFFF' }, bold: true } }
-            },
-            {
-              type: 'containsText',
-              operator: 'containsText',
-              text: 'CWP',
-              priority: 4,
-              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFFF00' } } }
-            },
-            {
-              type: 'containsText',
-              operator: 'containsText',
-              text: 'GWP',
-              priority: 5,
-              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FF00B0F0' } } }
-            }
-          ]
-        });
-
-        newWs.addConditionalFormatting({
-          ref: `P${startRow}:P${lastDataRow}`,
-          rules: [
-            {
-              type: 'expression',
-              formulae: [`COUNTIF($P:$P,P${startRow})>1`],
-              priority: 6,
-              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFFC7CE' } }, font: { color: { argb: 'FF9C0006' }, bold: true } }
-            }
-          ]
-        });
-
-        newWs.addConditionalFormatting({
-          ref: `T${startRow}:T${lastDataRow}`,
-          rules: [
-            {
-              type: 'expression',
-              formulae: [`AND($T${startRow}<>"",$T${startRow}<TODAY())`],
-              priority: 7,
-              style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFF0000' } }, font: { color: { argb: 'FFFFFFFF' }, bold: true } }
-            }
-          ]
-        });
-
-        // Write updated master workbook to ArrayBuffer
-        const outBuffer = await masterWb.xlsx.writeBuffer();
+        // 3. Native OOXML Cloner via JSZip — leaves all previous sheets 100% byte-for-byte untouched!
+        const outBuffer = await buildMasterWorkbookNativeOOXML(
+          state.masterFile.buffer,
+          targetDateStr,
+          mergedRows,
+          totalWorkers
+        );
         const outFileName = `Permit Details ${targetDateStr}.xlsx`;
 
         state.lastGenerated = {
