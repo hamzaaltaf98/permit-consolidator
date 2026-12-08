@@ -1513,6 +1513,18 @@ function pruneOldDriveFiles() {
         `$1$2${startRow}:$2${lastDataRow}$3`
       );
 
+      // Update <dataValidation sqref="B6:B..."> range dynamically to 6:lastDataRow
+      newSheetXml = newSheetXml.replace(
+        /(<dataValidation\b[^>]*\bsqref=")([A-Z]+)6:\2\d+(")/g,
+        `$1$2${startRow}:$2${lastDataRow}$3`
+      );
+
+      // CRITICAL for Excel 365: strip duplicate xr:uid attributes so Excel assigns fresh UIDs
+      newSheetXml = newSheetXml.replace(/\s+xr:uid="[^"]*"/g, '');
+
+      // Remove printerSettings r:id from <pageSetup> so sheets never share a binary printerSettings part
+      newSheetXml = newSheetXml.replace(/(<pageSetup\b[^>]*?)\s+r:id="[^"]*"/g, '$1');
+
       if (existingSameDate) {
         // Overwrite existing sheet XML for the same date in place
         const existingPath = normalizeXlPath(getRelTarget(existingSameDate.rId));
@@ -1536,11 +1548,18 @@ function pruneOldDriveFiles() {
         // Write new sheet XML
         zip.file(newSheetPath, newSheetXml);
 
+        // Deselect tabSelected on previous sheet so only the new sheet is active
+        if (/tabSelected="1"/.test(tplXml)) {
+          zip.file(tplPath, tplXml.replace(/\s*tabSelected="1"/g, ''));
+        }
+
         // Clone sheet .rels AND drawing part (so logos appear on the new sheet with its own drawing XML!)
         const tplFile = tplPath.split('/').pop();
         const tplRelsPath = `xl/worksheets/_rels/${tplFile}.rels`;
         if (zip.file(tplRelsPath)) {
           let newSheetRels = await zip.file(tplRelsPath).async('string');
+          // Strip shared printerSettings relationship
+          newSheetRels = newSheetRels.replace(/<Relationship[^>]*printerSettings[^>]*\/>/g, '');
           const drawMatch = newSheetRels.match(/Target="\.\.\/drawings\/(drawing\d+\.xml)"/);
           if (drawMatch) {
             const oldDrawName = drawMatch[1];
