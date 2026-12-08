@@ -1873,6 +1873,7 @@ function pruneOldDriveFiles() {
         }
 
         // 3. Native OOXML Cloner via JSZip — leaves all previous sheets 100% byte-for-byte untouched!
+        const totalWorkers = mergedRows.reduce((sum, item) => sum + (Number(item.workers) || 0), 0);
         const outBuffer = await buildMasterWorkbookNativeOOXML(
           state.masterFile.buffer,
           targetDateStr,
