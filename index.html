@@ -124,7 +124,7 @@
           <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
         </div>
         <div class="min-w-0">
-          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">Permit Details Consolidator</h1>
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">Permit Details Consolidator <span class="ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded bg-brand-100 dark:bg-brand-900 text-brand-700 dark:text-blue-200 align-middle">v2.2</span></h1>
           <p class="text-xs text-slate-500 dark:text-slate-400 truncate">Project 1005312 • Daily Master &amp; 30-Day Archive</p>
         </div>
       </div>
@@ -1573,7 +1573,8 @@ function pruneOldDriveFiles() {
               const newDrawName = `drawing${newDrawNum}.xml`;
               const newDrawPath = `xl/drawings/${newDrawName}`;
 
-              zip.file(newDrawPath, await zip.file(oldDrawPath).async('string'));
+              const rawDrawXml = await zip.file(oldDrawPath).async('string');
+              zip.file(newDrawPath, rawDrawXml.replace(/<a:extLst>[\s\S]*?<\/a:extLst>/g, ''));
               const oldDrawRels = `xl/drawings/_rels/${oldDrawName}.rels`;
               if (zip.file(oldDrawRels)) {
                 zip.file(`xl/drawings/_rels/${newDrawName}.rels`, await zip.file(oldDrawRels).async('string'));
@@ -1609,6 +1610,13 @@ function pruneOldDriveFiles() {
         } else {
           wbXml = wbXml.replace(/<workbookView\b/, `<workbookView activeTab="${newTabIdx}"`);
         }
+      }
+
+      if (zip.file('docProps/app.xml')) {
+        let appXml = await zip.file('docProps/app.xml').async('string');
+        appXml = appXml.replace(/<HeadingPairs>[\s\S]*?<\/HeadingPairs>/g, '');
+        appXml = appXml.replace(/<TitlesOfParts>[\s\S]*?<\/TitlesOfParts>/g, '');
+        zip.file('docProps/app.xml', appXml);
       }
 
       zip.file('xl/workbook.xml', wbXml);
